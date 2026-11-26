@@ -7015,38 +7015,36 @@ function parseManualBatchTranslationResponse(rawResponse) {
 }
 
 function applyBatchTranslationResults(translations) {
-    const itemsById = new Map(
-        _batchTranslationManualItems.map(item => [
-            String(item.id),
-            item
-        ])
-    );
-
+    const now = new Date().toISOString();
     let savedCount = 0;
 
     translations.forEach(result => {
-        const item = itemsById.get(String(result.id));
-        if (item) { const live = findLivePieceById(item.piece.id); if (live) item.piece = live; }
+        const id = String(result.id || '').trim();
+        const text = String(result.translated_text || '').trim();
+        if (!id || !text) return;
 
-        if (!item || !result.translated_text) {
-            return;
+        // The manual items only hold { id, text }, so find the real piece by id.
+        let piece = findLivePieceById(id);
+
+        // Pieces that had no id use a made-up id like project_X_folder_1_piece_2
+        if (!piece && currentUser && appData[currentUser] && id.startsWith('project_' + currentUser + '_')) {
+            const m = id.match(/_folder_(\d+)_piece_(\d+)$/);
+            if (m) {
+                const folder = (appData[currentUser].folders || [])[Number(m[1])];
+                piece = folder && (folder.pieces || [])[Number(m[2])];
+            }
         }
+        if (!piece) return;
 
-        item.piece.translation = result.translated_text;
-        item.piece.translationModified = new Date().toISOString();
-        item.piece.lastModified = new Date().toISOString();
-
-        if (item.piece.id) {
-            markPieceDirty(item.piece.id);
-        }
-
+        piece.translation = text;
+        piece.translationModified = now;
+        piece.lastModified = now;
+        if (piece.id) markPieceDirty(piece.id);
         savedCount++;
     });
 
     if (!savedCount) {
-        throw new Error(
-            'No pasted translation ids matched the current project.'
-        );
+        throw new Error('No pasted translation ids matched the current project.');
     }
 
     saveAndSync();
