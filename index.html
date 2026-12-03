@@ -2318,7 +2318,7 @@ body.admin-view [onclick="saveAndSync()"] { display: none !important; }
         </div>
         <div class="section-header">
             <h2>Your Projects</h2>
-            <button class="studio-add-btn" onclick="createProject()">＋ New Project</button>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="studio-add-btn" style="background:#3a5a82;" onclick="openProjectsBulkImportModal()">📥 Bulk Import Projects</button><button class="studio-add-btn" onclick="createProject()">＋ New Project</button></div>
         </div>
         <div id="projects-group-bar" class="breadcrumb-bar" style="display:none;"></div>
         <div id="projects-grid" class="studio-grid"></div>
@@ -2697,8 +2697,8 @@ body.admin-view [onclick="saveAndSync()"] { display: none !important; }
             <h3 style="margin:0;font-size:15px;color:#1a2a3a;">Bulk Import Pieces</h3>
             <button onclick="closeBulkImportModal()" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:#888;line-height:1;">✕</button>
         </div>
-        <p style="margin:0 0 12px;font-size:12px;color:#3a5a82;">Paste JSON, or use the console command to pull pieces from another workspace.</p>
-        <div style="margin-bottom:12px;">
+        <p style="margin:0 0 12px;font-size:12px;color:#3a5a82;">Paste a copy from the old site (one folder, several folders or a whole project). Every folder found is listed below. Tick the ones you want, then press Import. The old JSON list of pieces still works too., several folders or a whole project) or the old JSON list. “Import” fills the folder chosen below, and several copied folders become several folders. “Import whole project” adds every copied folder to this project.</p>
+        <div id="bulk-import-folder-block" style="margin-bottom:12px;">
             <label style="font-size:11px;font-weight:bold;color:#1a2a3a;display:block;margin-bottom:4px;">Import into folder:</label>
             <select id="bulk-import-folder-select" style="width:100%;padding:8px;border:2px solid #ddd;border-radius:6px;font-size:0.85rem;box-sizing:border-box;">
                 <option value="__new__">＋ Create new folder…</option>
@@ -2706,13 +2706,36 @@ body.admin-view [onclick="saveAndSync()"] { display: none !important; }
             <input id="bulk-import-new-folder-name" type="text" placeholder="New folder name" style="display:none;width:100%;padding:8px;border:2px solid #ddd;border-radius:6px;font-size:0.85rem;box-sizing:border-box;margin-top:6px;">
         </div>
         <div style="display:flex;gap:8px;margin-bottom:12px;">
-            <button onclick="copyBulkImportConsoleCommand()" style="flex:1;background:#eef3ff;border:1px solid #3a5a82;color:#3a5a82;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:bold;cursor:pointer;">📋 Copy Console Command</button>
+            <button onclick="copyProjectBulkImportConsoleCommand()" style="flex:1;background:#eef3ff;border:1px solid #3a5a82;color:#3a5a82;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:bold;cursor:pointer;">📋 Copy Console Command</button>
             <button onclick="pasteBulkImportFromClipboard()" style="flex:1;background:#eef3ff;border:1px solid #3a5a82;color:#3a5a82;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:bold;cursor:pointer;">📥 Paste from Clipboard</button>
         </div>
-        <textarea id="bulk-import-input" rows="8" style="width:100%;padding:10px;border:2px solid #ddd;border-radius:6px;font-size:0.85rem;font-family:monospace;outline:none;resize:vertical;box-sizing:border-box;" placeholder='{"piece name": "<div class=...", ...}'></textarea>
+        <textarea id="bulk-import-input" oninput="bpiRefresh()" rows="8" style="width:100%;padding:10px;border:2px solid #ddd;border-radius:6px;font-size:0.85rem;font-family:monospace;outline:none;resize:vertical;box-sizing:border-box;" placeholder='{"piece name": "<div class=...", ...}'></textarea>
+        <div id="bulk-import-list"></div>
                 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
             <button onclick="closeBulkImportModal()" style="background:#eee;color:#333;border:none;border-radius:6px;padding:9px 20px;font-weight:bold;cursor:pointer;font-size:13px;">Dismiss</button>
             <button onclick="processBulkImport()" style="background:#27ae60;color:white;border:none;border-radius:6px;padding:9px 20px;font-weight:bold;cursor:pointer;font-size:13px;">✓ Import</button>
+            <button onclick="processBulkImportWholeProject()" title="Adds every copied folder of a whole project to this project" style="background:#3a5a82;color:white;border:none;border-radius:6px;padding:9px 20px;font-weight:bold;cursor:pointer;font-size:13px;">📦 Import whole project</button>
+        </div>
+    </div>
+</div>
+
+<!-- Projects Bulk Import Modal -->
+<div id="projects-bulk-import-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:99999;align-items:center;justify-content:center;">
+    <div style="background:white;border-radius:12px;padding:28px;width:560px;max-width:92%;max-height:90vh;overflow-y:auto;border-top:4px solid #3a5a82;box-shadow:0 10px 40px rgba(0,0,0,0.3);box-sizing:border-box;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <h3 style="margin:0;font-size:15px;color:#1a2a3a;">Bulk Import Projects</h3>
+            <button onclick="closeProjectsBulkImportModal()" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:#888;line-height:1;">✕</button>
+        </div>
+        <p style="margin:0 0 12px;font-size:12px;color:#3a5a82;">Paste the copy of one project or of all your projects from the old site. Each project becomes a project here, each workspace a folder, and each note a piece.</p>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <button onclick="copyBulkImportConsoleCommand()" style="flex:1;background:#eef3ff;border:1px solid #3a5a82;color:#3a5a82;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:bold;cursor:pointer;">📋 Copy Console Command</button>
+            <button onclick="pasteProjectsBulkImportFromClipboard()" style="flex:1;background:#eef3ff;border:1px solid #3a5a82;color:#3a5a82;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:bold;cursor:pointer;">📥 Paste from Clipboard</button>
+        </div>
+        <textarea id="projects-bulk-import-input" oninput="pbiRefresh()" rows="7" style="width:100%;padding:10px;border:2px solid #ddd;border-radius:6px;font-size:0.85rem;font-family:monospace;outline:none;resize:vertical;box-sizing:border-box;" placeholder='{"format":"idefisseha-export", "projects":[ ... ]}'></textarea>
+        <div id="projects-bulk-import-list"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+            <button onclick="closeProjectsBulkImportModal()" style="background:#eee;color:#333;border:none;border-radius:6px;padding:9px 20px;font-weight:bold;cursor:pointer;font-size:13px;">Dismiss</button>
+            <button id="projects-bulk-import-go" onclick="processProjectsBulkImport()" disabled style="background:#27ae60;color:white;border:none;border-radius:6px;padding:9px 20px;font-weight:bold;cursor:pointer;font-size:13px;opacity:0.5;">✓ Import selected</button>
         </div>
     </div>
 </div>
@@ -6326,13 +6349,250 @@ function openBulkImportModal() {
         document.getElementById('bulk-import-new-folder-name').style.display = (this.value === '__new__') ? '' : 'none';
     };
     select.onchange();
+    bpiRefresh();
     document.getElementById('bulk-import-modal').style.display = 'flex';
 }
 function closeBulkImportModal() {
     document.getElementById('bulk-import-modal').style.display = 'none';
 }
 
+// Console command for the OLD site: lists every project -> workspace -> note, then shows a panel with a Copy button.
+// This function is never run here. "Copy Console Command" copies its source text.
+async function bulkExportConsoleScript() {
+  const OPTS = { includePending: false, onlyProjects: [] };   // onlyProjects: [] = all, or e.g. ["tehasas geb"]
+
+  document.getElementById("__exportPanel")?.remove();
+
+  const text = s => document.querySelector(s)?.textContent.trim();
+  const user = (typeof currentUserId !== "undefined" && currentUserId) || text("#thisusername") || text(".navbar-text");
+  const origProject = text("#curproject");
+  const origWs = text("#currproj");
+  if (!user) return console.warn("Could not detect user. Run this on the project page.");
+
+  // Panel
+  const panel = document.createElement("div");
+  panel.id = "__exportPanel";
+  panel.style.cssText = "position:fixed;top:10px;right:10px;width:min(460px,92vw);z-index:2147483647;background:#fff;color:#111;border:2px solid #333;border-radius:8px;padding:12px;font:14px system-ui,sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4)";
+  panel.innerHTML = `
+    <div id="__exStatus" style="margin-bottom:8px;font-weight:600">Starting…</div>
+    <select id="__exSel" class="form-select" style="display:none;margin-bottom:8px"></select>
+    <textarea id="__exText" readonly style="display:none;width:100%;height:140px;font:12px monospace"></textarea>
+    <div style="margin-top:8px;display:flex;gap:8px">
+      <button id="__exCopy" class="btn btn-primary" disabled>Copy</button>
+      <button id="__exClose" class="btn btn-secondary">Close</button>
+    </div>`;
+  document.body.appendChild(panel);
+  const $p = s => panel.querySelector(s);
+  const status = m => { $p("#__exStatus").textContent = m; };
+  $p("#__exClose").onclick = () => panel.remove();
+
+  // Helpers
+  const getHTML = url => fetch(url, { credentials: "same-origin" }).then(r => r.text());
+  const post = (url, data) => fetch(url, {
+    method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(data)
+  });
+  const h5s = html => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("h5")].map(h => h.textContent.trim());
+  const keysUrl = (proj, note) => `process/get_keys.php?user=${encodeURIComponent(user)}&project=${encodeURIComponent(proj)}` + (note ? `&note=${encodeURIComponent(note)}` : "");
+  const setWs = name => post("process/setworkspace.php", { workspace: encodeURIComponent(name) });
+  const setProject = async name => {
+    const r = await fetch("process/setproject.php", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder: name })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.status !== "success") throw new Error(`setproject failed for "${name}": ${j.message || r.status}`);
+  };
+
+  const results = [];
+  let failed = 0;
+
+  try {
+    // 1. List projects
+    let projects = await (await fetch("process/listprojects_process.php", { credentials: "same-origin" })).json();
+    projects = projects.filter(p => p && p.name);
+    if (OPTS.onlyProjects.length) projects = projects.filter(p => OPTS.onlyProjects.includes(p.name));
+
+    // 2. Each project -> each workspace -> each note
+    for (const [pi, pr] of projects.entries()) {
+      const entry = { name: pr.name, created: pr.created, workspaces: [] };
+      results.push(entry);
+      try {
+        await setProject(pr.name);
+        const list = await (await post("process/displayworkspaces.php", { email: user, project: pr.name })).json();
+        let wss = (list.files || []).filter(Boolean);
+        if (!OPTS.includePending) wss = wss.filter(w => w !== "pending_shares");
+
+        for (const ws of wss) {
+          status(`Project ${pi + 1}/${projects.length}: ${pr.name} / ${ws}…`);
+          await setWs(ws);
+          const names = h5s(await getHTML(keysUrl(pr.name)));
+          const notes = [];
+          for (const n of names) {
+            let html = null;
+            try { html = await getHTML(keysUrl(pr.name, n)); }
+            catch (e) { failed++; console.warn("Failed:", pr.name, ws, n, e); }
+            notes.push({ name: n, html });
+          }
+          entry.workspaces.push({ name: ws, notes });
+        }
+      } catch (e) {
+        failed++; entry.error = String(e.message || e);
+        console.warn("Project failed:", pr.name, e);
+      }
+    }
+  } catch (e) {
+    status("Error: " + e.message);
+    console.error(e);
+  } finally {
+    // 3. Put the session back where it was
+    try {
+      if (origProject) { await setProject(origProject); if (origWs) await setWs(origWs); }
+    } catch (e) { console.warn("Restore failed", e); }
+  }
+
+  // Result
+  const countNotes = p => p.workspaces.reduce((s, w) => s + w.notes.length, 0);
+  const build = sel => ({
+    format: "idefisseha-export", version: 2, user, exportedAt: new Date().toISOString(),
+    projects: sel === "all" ? results : [results[+sel]]
+  });
+  window.__export = build("all");
+
+  const sel = $p("#__exSel");
+  sel.style.display = "block";
+  sel.innerHTML = `<option value="all">All projects (${results.length}, ${results.reduce((s, p) => s + countNotes(p), 0)} notes)</option>` +
+    results.map((p, i) => `<option value="${i}">${p.name.replace(/</g, "&lt;")} (${p.workspaces.length} workspaces, ${countNotes(p)} notes${p.error ? ", ERROR" : ""})</option>`).join("");
+
+  status(`Done: ${results.length} projects` + (failed ? `, ${failed} problem(s) (see console)` : "") +
+         (origProject ? `. Restored to "${origProject} / ${origWs}".` : ". Original project not detected, so open one from Home to reset."));
+
+  const btn = $p("#__exCopy");
+  btn.disabled = false;
+  btn.onclick = async () => {
+    const json = JSON.stringify(build(sel.value), null, 2);
+    const kb = (json.length / 1024).toFixed(0);
+    try {
+      await navigator.clipboard.writeText(json);
+      status(`Copied ✔ (${kb} KB). Paste it into the chat or a file.`);
+    } catch {
+      const ta = $p("#__exText");
+      ta.value = json; ta.style.display = "block"; ta.focus(); ta.select();
+      status(document.execCommand("copy") ? `Copied ✔ (${kb} KB)` : "Auto-copy blocked: press Ctrl+C now (text is selected).");
+    }
+  };
+}
+
 function copyBulkImportConsoleCommand() {
+    const cmd = '(' + bulkExportConsoleScript.toString() + ')();';
+    navigator.clipboard.writeText(cmd).then(() => {
+        alert('Console command copied.\n\nOn the old site, open a project so the breadcrumb shows its project and workspace, open the browser console (F12), paste this and press Enter. When the panel says Done, choose All projects (or one project), click Copy, then paste the result here.');
+    }).catch(() => {
+        alert('Clipboard access denied.');
+    });
+}
+
+// Console command for the OLD site, used by the Bulk Import window INSIDE a project.
+// It reads only the project that is open on the old site (all its workspaces).
+// This function is never run here. "Copy Console Command" copies its source text.
+async function projectExportConsoleScript() {
+    const OPTS = { includePending: false };
+
+    document.getElementById("__exportPanel")?.remove();
+
+    const text = s => document.querySelector(s)?.textContent.trim();
+    const user = (typeof currentUserId !== "undefined" && currentUserId) || text("#thisusername") || text(".navbar-text");
+    const project = text("#curproject");
+    const origWs = text("#currproj");
+    if (!user || !project) return console.warn("Could not detect user/project. Run this on the project page.", { user, project });
+
+    // Panel
+    const panel = document.createElement("div");
+    panel.id = "__exportPanel";
+    panel.style.cssText = "position:fixed;top:10px;right:10px;width:min(460px,92vw);z-index:2147483647;background:#fff;color:#111;border:2px solid #333;border-radius:8px;padding:12px;font:14px system-ui,sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4)";
+    panel.innerHTML = `
+      <div id="__exStatus" style="margin-bottom:8px;font-weight:600">Starting…</div>
+      <textarea id="__exText" readonly style="display:none;width:100%;height:140px;font:12px monospace"></textarea>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button id="__exCopy" class="btn btn-primary" disabled>Copy</button>
+        <button id="__exClose" class="btn btn-secondary">Close</button>
+      </div>`;
+    document.body.appendChild(panel);
+    const $p = s => panel.querySelector(s);
+    const status = m => { $p("#__exStatus").textContent = m; };
+    $p("#__exClose").onclick = () => panel.remove();
+
+    // Helpers
+    const getHTML = url => fetch(url, { credentials: "same-origin" }).then(r => r.text());
+    const post = (url, data) => fetch(url, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(data)
+    });
+    const h5s = html => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("h5")].map(h => h.textContent.trim());
+    const keysUrl = note => `process/get_keys.php?user=${encodeURIComponent(user)}&project=${encodeURIComponent(project)}` + (note ? `&note=${encodeURIComponent(note)}` : "");
+    const setWs = name => post("process/setworkspace.php", { workspace: encodeURIComponent(name) });
+
+    const out = { format: "idefisseha-project-export", version: 1, user, project, exportedAt: new Date().toISOString(), workspaces: [] };
+    let failed = 0;
+
+    try {
+      const list = await (await post("process/displayworkspaces.php", { email: user, project })).json();
+      let workspaces = (list.files || []).filter(Boolean);
+      if (!OPTS.includePending) workspaces = workspaces.filter(w => w !== "pending_shares");
+
+      for (const [i, ws] of workspaces.entries()) {
+        status(`Reading workspace ${i + 1}/${workspaces.length}: ${ws}…`);
+        await setWs(ws);
+        const names = h5s(await getHTML(keysUrl()));
+        const notes = [];
+        for (const n of names) {
+          let html = null;
+          try { html = await getHTML(keysUrl(n)); } catch (e) { failed++; console.warn("Failed:", ws, n, e); }
+          notes.push({ name: n, html });
+        }
+        out.workspaces.push({ name: ws, notes });
+      }
+    } catch (e) {
+      status("Error: " + e.message);
+      console.error(e);
+    } finally {
+      if (origWs) await setWs(origWs);
+    }
+
+    // Result
+    const json = JSON.stringify(out, null, 2);
+    window.__export = out;
+    const total = out.workspaces.reduce((s, w) => s + w.notes.length, 0);
+    status(`Done: ${out.workspaces.length} workspaces, ${total} notes, ${(json.length / 1024).toFixed(0)} KB` +
+           (failed ? `, ${failed} FAILED` : "") + `. Workspace restored to "${origWs}".`);
+
+    const btn = $p("#__exCopy");
+    btn.disabled = false;
+    btn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(json);
+        status(`Copied ✔ (${(json.length / 1024).toFixed(0)} KB). Paste it into the chat or a file.`);
+      } catch {
+        const ta = $p("#__exText");
+        ta.value = json; ta.style.display = "block"; ta.focus(); ta.select();
+        status(document.execCommand("copy") ? "Copied ✔" : "Auto-copy blocked: press Ctrl+C now (text is selected).");
+      }
+    };
+}
+
+function copyProjectBulkImportConsoleCommand() {
+    const cmd = '(' + projectExportConsoleScript.toString() + ')();';
+    navigator.clipboard.writeText(cmd).then(() => {
+        alert('Console command copied.\n\nOn the old site, open the project you want so the breadcrumb shows its project and workspace, open the browser console (F12), paste this and press Enter. When the panel says Done, click Copy, then paste the result into this window.');
+    }).catch(() => {
+        alert('Clipboard access denied.');
+    });
+}
+
+function copyBulkImportConsoleCommandOld() {
     const lines = [
         'async function fetchCurrentProject() {',
         '  const project = document.querySelector("#curproject")?.textContent.trim();',
@@ -6366,12 +6626,399 @@ async function pasteBulkImportFromClipboard() {
     try {
         const text = await navigator.clipboard.readText();
         document.getElementById('bulk-import-input').value = text;
+            bpiRefresh();
     } catch(e) {
         alert('Clipboard access denied — paste manually with Ctrl+V into the box.');
     }
 }
 
-function processBulkImport() {
+// ============================================================
+// BULK IMPORT FROM THE OLD SITE'S COPY (output of the console command)
+//   one copied folder      -> goes into the folder chosen in the box (old behaviour)
+//   several copied folders -> one folder each
+//   "Import whole project" -> every copied folder of a project, always one folder each
+//   Projects page          -> Bulk Import Projects (one or many projects)
+// Same-name folders/projects are reused and same-name pieces are skipped, so importing twice never duplicates.
+// ============================================================
+let _pbiDetected = null;
+
+function bulkNormWorkspace(ws) {
+    const notes = Array.isArray(ws && ws.notes) ? ws.notes : [];
+    return {
+        name: String((ws && ws.name) || '').trim(),
+        pieces: notes.map(function (n) {
+            return {
+                name: String((n && n.name) || '').trim(),
+                html: (n && typeof n.html === 'string') ? n.html : ''
+            };
+        })
+    };
+}
+
+function bulkNormProject(pr) {
+    const wss = Array.isArray(pr && pr.workspaces) ? pr.workspaces : [];
+    return {
+        name: String((pr && (pr.name || pr.project)) || '').trim(),
+        folders: wss.map(bulkNormWorkspace)
+    };
+}
+
+// Returns { projects: [...] } for a copy made by the console command (one project, all projects, or one workspace).
+// Returns null for the old flat { "piece name": "<html>" } format.
+function bulkDetectImport(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    if (Array.isArray(data.projects)) return { projects: data.projects.map(bulkNormProject) };
+    if (Array.isArray(data.workspaces)) return { projects: [bulkNormProject({ name: data.project, workspaces: data.workspaces })] };
+    if (Array.isArray(data.notes)) return { projects: [{ name: String(data.project || '').trim(), folders: [bulkNormWorkspace(data)] }] };
+    return null;
+}
+
+function bulkCountProject(pr) {
+    let pieces = 0, empty = 0;
+    pr.folders.forEach(function (f) {
+        f.pieces.forEach(function (p) {
+            if (p.name && p.html && p.html.trim()) pieces++; else empty++;
+        });
+    });
+    return { folders: pr.folders.length, pieces: pieces, empty: empty };
+}
+
+// Adds folders (each with its pieces) into appData[projName]. Nothing existing is changed or removed.
+function bulkAddFolders(projName, folders) {
+    const proj = appData[projName];
+    if (!proj.folders) proj.folders = [];
+    const st = { folders: 0, pieces: 0, existing: 0, empty: 0 };
+    folders.forEach(function (ws) {
+        const fname = BULK_IMPORT_PREFIX + (ws.name || 'Imported');
+        const key = _folderDeleteKey(projName, fname);
+        let folder = proj.folders.find(function (f) { return _folderDeleteKey(projName, f.name) === key; });
+        if (!folder) {
+            _deletedFolderKeys.delete(key);
+            folder = { name: fname, pieces: [] };
+            proj.folders.push(folder);
+            st.folders++;
+        }
+        if (!folder.pieces) folder.pieces = [];
+        const have = new Set(folder.pieces.map(function (p) { return p.name; }));
+        ws.pieces.forEach(function (pc) {
+            if (!pc.name || !pc.html || !pc.html.trim()) { st.empty++; return; }
+            const pname = BULK_IMPORT_PREFIX + pc.name;
+            if (have.has(pname)) { st.existing++; return; }
+            have.add(pname);
+            const id = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+            folder.pieces.push({
+                id: id,
+                name: pname,
+                content: '',
+                visualData: pc.html,
+                lastModified: new Date().toISOString()
+            });
+            markPieceDirty(id);
+            st.pieces++;
+        });
+    });
+    return st;
+}
+
+function bulkSummaryText(st, where) {
+    const parts = ['Imported ' + st.pieces + ' piece' + (st.pieces === 1 ? '' : 's') +
+        (st.folders ? ' and ' + st.folders + ' new folder' + (st.folders === 1 ? '' : 's') : '') +
+        ' into "' + where + '".'];
+    if (st.existing) parts.push(st.existing + ' already there, skipped.');
+    if (st.empty) parts.push(st.empty + ' empty or unreadable in the copy, skipped.');
+    return parts.join('\n');
+}
+
+// A copy can hold several projects. Pick the one to bring into the current project.
+async function bulkPickProject(detected) {
+    const list = detected.projects.filter(function (p) { return p.folders.length; });
+    if (!list.length) { alert('This copy has no folders in it.'); return null; }
+    if (list.length === 1) return list[0];
+    const picked = await studioChoose({
+        title: 'Which Project?',
+        message: 'This copy holds ' + list.length + ' projects. Choose the one to import into this project. (To bring in several at once, use Bulk Import Projects on the Projects page.)',
+        icon: '📦',
+        confirmLabel: 'Import',
+        options: list.map(function (p, i) {
+            const c = bulkCountProject(p);
+            return { value: String(i), label: p.name || '(unnamed)', sub: c.folders + ' folders, ' + c.pieces + ' pieces' };
+        })
+    });
+    return picked === null ? null : list[parseInt(picked, 10)];
+}
+
+// Adds every folder of one copied project to the project that is open.
+async function bulkImportProjectFolders(project) {
+    if (_adminView) { alert('Admin view is read-only, so nothing can be imported here.'); return; }
+    if (!currentUser || !appData[currentUser]) { alert('Open a project first.'); return; }
+    const t = bulkCountProject(project);
+    if (!t.pieces) { alert('Nothing to import: none of those folders hold a readable piece.'); return; }
+    const ok = await studioConfirm({
+        title: 'Import Whole Project?',
+        message: '“' + (project.name || 'This copy') + '” has ' + t.folders + ' folder' + (t.folders === 1 ? '' : 's') +
+            ' with ' + t.pieces + ' piece' + (t.pieces === 1 ? '' : 's') + '.\n\nThey will be added to “' + currentUser + '” as folders.' +
+            (BULK_IMPORT_PREFIX ? ' Names start with "' + BULK_IMPORT_PREFIX + '".' : '') +
+            '\nAnything already there under the same name is skipped, and nothing existing is changed.' +
+            (t.empty ? '\n' + t.empty + ' empty or unreadable piece' + (t.empty === 1 ? '' : 's') + ' will be left out.' : ''),
+        icon: '📥',
+        confirmLabel: 'Import'
+    });
+    if (!ok) return;
+    const st = bulkAddFolders(currentUser, project.folders);
+    saveAndSync();
+    renderFolders();
+    if (currentFolder !== null) renderPieces();
+    closeBulkImportModal();
+    alert(bulkSummaryText(st, currentUser));
+}
+
+// ---------- Bulk Import inside a project: folder checklist ----------
+let _bpiItems = null;   // [{ project, ws, pieces }] for the copy that is pasted right now
+
+function bpiUpdateCount() {
+    const el = document.getElementById('bulk-import-count');
+    if (!el || !_bpiItems) return;
+    const n = document.querySelectorAll('#bulk-import-list input[type=checkbox]:checked').length;
+    el.textContent = n + ' of ' + _bpiItems.length + ' selected';
+}
+
+function bpiSetAll(on) {
+    document.querySelectorAll('#bulk-import-list input[type=checkbox]').forEach(function (c) { c.checked = on; });
+    bpiUpdateCount();
+}
+
+// Reads the pasted text and lists every folder found, each with a tick box.
+function bpiRefresh() {
+    const box = document.getElementById('bulk-import-list');
+    const folderBlock = document.getElementById('bulk-import-folder-block');
+    const raw = document.getElementById('bulk-import-input').value.trim();
+    _bpiItems = null;
+    box.innerHTML = '';
+    folderBlock.style.display = '';
+    if (!raw) return;
+
+    function say(msg) { box.innerHTML = '<div style="font-size:12px;color:#c0392b;margin-top:10px;">' + msg + '</div>'; }
+
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { say('That is not valid JSON yet.'); return; }
+    const detected = bulkDetectImport(data);
+    if (!detected) return;   // old flat list of pieces: keep the folder picker
+
+    const items = [];
+    let empty = 0;
+    detected.projects.forEach(function (pr) {
+        pr.folders.forEach(function (ws) {
+            const c = bulkCountProject({ folders: [ws] });
+            if (!c.pieces) { empty++; return; }
+            items.push({ project: pr.name, ws: ws, pieces: c.pieces });
+        });
+    });
+
+    folderBlock.style.display = 'none';
+    if (!items.length) { say('This copy has no folders with a readable piece in them.'); return; }
+
+    _bpiItems = items;
+    const multi = detected.projects.length > 1;
+    const btn = 'background:#eef3ff;border:1px solid #3a5a82;color:#3a5a82;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:bold;cursor:pointer;';
+
+    let html = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px;">' +
+        '<span style="font-size:11px;font-weight:bold;color:#1a2a3a;">Folders found (untick any you do not want):</span>' +
+        '<button type="button" onclick="bpiSetAll(true)" style="' + btn + 'margin-left:auto;">Tick all</button>' +
+        '<button type="button" onclick="bpiSetAll(false)" style="' + btn + '">Untick all</button></div>' +
+        '<div style="border:1px solid #eee;border-radius:8px;padding:6px;max-height:240px;overflow-y:auto;">';
+
+    let lastProject = null;
+    items.forEach(function (it, i) {
+        if (multi && it.project !== lastProject) {
+            html += '<div style="font-size:11px;font-weight:bold;color:#3a5a82;margin:8px 0 4px;text-transform:uppercase;letter-spacing:0.4px;">' + _escHtml(it.project || '(unnamed project)') + '</div>';
+            lastProject = it.project;
+        }
+        html += '<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;cursor:pointer;font-size:13px;color:#1a2a3a;">' +
+            '<input type="checkbox" data-i="' + i + '" checked onchange="bpiUpdateCount()">' +
+            '<span style="flex:1;">' + _escHtml(it.ws.name || '(unnamed folder)') + '</span>' +
+            '<span style="font-size:11px;color:#888;">' + it.pieces + ' piece' + (it.pieces === 1 ? '' : 's') + '</span></label>';
+    });
+    html += '</div><div id="bulk-import-count" style="font-size:11px;color:#3a5a82;margin-top:6px;"></div>';
+    if (empty) html += '<div style="font-size:11px;color:#888;margin-top:2px;">' + empty + ' empty folder' + (empty === 1 ? '' : 's') + ' left out.</div>';
+
+    box.innerHTML = html;
+    bpiUpdateCount();
+}
+
+// The "✓ Import" button.
+async function processBulkImport() {
+    if (_adminView) { alert('Admin view is read-only, so nothing can be imported here.'); return; }
+    if (!currentUser || !appData[currentUser]) { alert('Open a project first.'); return; }
+
+    const raw = document.getElementById('bulk-import-input').value.trim();
+    if (!raw) { alert('Paste some JSON first.'); return; }
+
+    let data = null;
+    try { data = JSON.parse(raw); } catch (e) { data = null; }
+
+    // A copy from the console command: import the ticked folders.
+    if (data !== null && bulkDetectImport(data)) {
+        if (!_bpiItems) bpiRefresh();
+        if (!_bpiItems) { alert('Nothing to import: none of those folders hold a readable piece.'); return; }
+
+        const picks = Array.from(document.querySelectorAll('#bulk-import-list input[type=checkbox]:checked'))
+            .map(function (c) { return _bpiItems[parseInt(c.getAttribute('data-i'), 10)]; })
+            .filter(Boolean);
+        if (!picks.length) { alert('Tick at least one folder.'); return; }
+
+        let nPieces = 0;
+        picks.forEach(function (it) { nPieces += it.pieces; });
+
+        const ok = await studioConfirm({
+            title: 'Import ' + picks.length + ' Folder' + (picks.length === 1 ? '' : 's') + '?',
+            message: picks.length + ' folder' + (picks.length === 1 ? '' : 's') + ' with ' + nPieces + ' piece' + (nPieces === 1 ? '' : 's') +
+                ' will be added to “' + currentUser + '”.' +
+                (BULK_IMPORT_PREFIX ? ' Names start with "' + BULK_IMPORT_PREFIX + '".' : '') +
+                '\nAnything already there under the same name is skipped, and nothing existing is changed.',
+            icon: '📥',
+            confirmLabel: 'Import'
+        });
+        if (!ok) return;
+
+        const st = bulkAddFolders(currentUser, picks.map(function (it) { return it.ws; }));
+        saveAndSync();
+        renderFolders();
+        if (currentFolder !== null) renderPieces();
+        closeBulkImportModal();
+        alert(bulkSummaryText(st, currentUser));
+        return;
+    }
+
+    // Old flat list { "piece name": "<html>" }
+    if (data !== null && (typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(function (k) { return typeof data[k] !== 'string'; }))) {
+        alert('That is not a format Bulk Import knows. Use Copy Console Command on the old site, or paste { "piece name": "<html>" }.');
+        return;
+    }
+    processBulkImportFlat();
+}
+
+// The "📦 Import whole project" button.
+async function processBulkImportWholeProject() {
+    const raw = document.getElementById('bulk-import-input').value.trim();
+    if (!raw) { alert('Paste some JSON first.'); return; }
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { alert('Invalid JSON — check the format.'); return; }
+    const detected = bulkDetectImport(data);
+    if (!detected) { alert('This is not a project copy. Use Copy Console Command on the old site and paste its result here. For an old-style list of pieces, use Import.'); return; }
+    const project = await bulkPickProject(detected);
+    if (!project) return;
+    await bulkImportProjectFolders(project);
+}
+
+// ---------- Projects screen: Bulk Import Projects ----------
+function openProjectsBulkImportModal() {
+    if (_adminView) { alert('Admin view is read-only, so nothing can be imported here.'); return; }
+    document.getElementById('projects-bulk-import-input').value = '';
+    pbiRefresh();
+    document.getElementById('projects-bulk-import-modal').style.display = 'flex';
+}
+
+function closeProjectsBulkImportModal() {
+    document.getElementById('projects-bulk-import-modal').style.display = 'none';
+}
+
+async function pasteProjectsBulkImportFromClipboard() {
+    try {
+        const t = await navigator.clipboard.readText();
+        document.getElementById('projects-bulk-import-input').value = t;
+        pbiRefresh();
+    } catch (e) {
+        alert('Clipboard access denied — paste manually with Ctrl+V into the box.');
+    }
+}
+
+// Reads the pasted text and lists the projects found, each with a tick box.
+function pbiRefresh() {
+    const box = document.getElementById('projects-bulk-import-list');
+    const go = document.getElementById('projects-bulk-import-go');
+    const raw = document.getElementById('projects-bulk-import-input').value.trim();
+    _pbiDetected = null;
+    box.innerHTML = '';
+    function ready(on) { if (go) { go.disabled = !on; go.style.opacity = on ? '1' : '0.5'; } }
+    function say(msg) { box.innerHTML = '<div style="font-size:12px;color:#c0392b;margin-top:10px;">' + msg + '</div>'; }
+    ready(false);
+    if (!raw) return;
+
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { say('That is not valid JSON yet.'); return; }
+    const detected = bulkDetectImport(data);
+    if (!detected) { say('This is not a project copy. For a plain list of pieces, open a project and use Bulk Import there.'); return; }
+    const usable = detected.projects.filter(function (p) { return p.folders.length; });
+    if (!usable.length) { say('This copy has no folders in it.'); return; }
+
+    detected.projects = usable;
+    _pbiDetected = detected;
+    let html = '<div style="font-size:11px;font-weight:bold;color:#1a2a3a;margin:12px 0 6px;">Projects found (untick any you do not want):</div>' +
+        '<div style="border:1px solid #eee;border-radius:8px;padding:6px;max-height:220px;overflow-y:auto;">';
+    usable.forEach(function (p, i) {
+        const c = bulkCountProject(p);
+        html += '<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;cursor:pointer;font-size:13px;color:#1a2a3a;">' +
+            '<input type="checkbox" data-i="' + i + '" checked>' +
+            '<span style="flex:1;">' + _escHtml(p.name || '(unnamed)') + '</span>' +
+            '<span style="font-size:11px;color:#888;">' + c.folders + ' folder' + (c.folders === 1 ? '' : 's') + ' · ' + c.pieces + ' piece' + (c.pieces === 1 ? '' : 's') + '</span></label>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+    ready(true);
+}
+
+async function processProjectsBulkImport() {
+    if (_adminView) { alert('Admin view is read-only, so nothing can be imported here.'); return; }
+    if (!_pbiDetected) { alert('Paste the copy first.'); return; }
+    const picks = Array.from(document.querySelectorAll('#projects-bulk-import-list input[type=checkbox]:checked'))
+        .map(function (c) { return _pbiDetected.projects[parseInt(c.getAttribute('data-i'), 10)]; })
+        .filter(Boolean);
+    if (!picks.length) { alert('Tick at least one project.'); return; }
+
+    let nFolders = 0, nPieces = 0, nEmpty = 0;
+    picks.forEach(function (p) {
+        const c = bulkCountProject(p);
+        nFolders += c.folders; nPieces += c.pieces; nEmpty += c.empty;
+    });
+    if (!nPieces) { alert('Nothing to import: none of those projects hold a readable piece.'); return; }
+
+    const ok = await studioConfirm({
+        title: 'Import ' + picks.length + ' Project' + (picks.length === 1 ? '' : 's') + '?',
+        message: picks.length + ' project' + (picks.length === 1 ? '' : 's') + ', ' + nFolders + ' folder' + (nFolders === 1 ? '' : 's') +
+            ', ' + nPieces + ' piece' + (nPieces === 1 ? '' : 's') + '.' +
+            (BULK_IMPORT_PREFIX ? '\nNames start with "' + BULK_IMPORT_PREFIX + '".' : '') +
+            '\nA project or folder that already exists under the same name is reused, and pieces already in it are skipped. Nothing existing is changed.' +
+            (nEmpty ? '\n' + nEmpty + ' empty or unreadable piece' + (nEmpty === 1 ? '' : 's') + ' will be left out.' : ''),
+        icon: '📥',
+        confirmLabel: 'Import'
+    });
+    if (!ok) return;
+
+    const tot = { projects: 0, folders: 0, pieces: 0, existing: 0, empty: 0 };
+    picks.forEach(function (pr) {
+        const name = BULK_IMPORT_PREFIX + (pr.name || 'Imported');
+        if (!Object.prototype.hasOwnProperty.call(appData, name)) {
+            _deletedProjectNames.delete(name);
+            appData[name] = { folders: [] };
+            if (_openProjectGroup) _projectGroups.map[name] = _openProjectGroup;
+            tot.projects++;
+        }
+        const st = bulkAddFolders(name, pr.folders);
+        tot.folders += st.folders; tot.pieces += st.pieces; tot.existing += st.existing; tot.empty += st.empty;
+    });
+    if (_openProjectGroup && tot.projects) commitProjectGroups();
+    saveAndSync();
+    renderProjects();
+    closeProjectsBulkImportModal();
+
+    const lines = ['Imported ' + tot.pieces + ' piece' + (tot.pieces === 1 ? '' : 's') + ', ' + tot.folders + ' new folder' + (tot.folders === 1 ? '' : 's') +
+        ' and ' + tot.projects + ' new project' + (tot.projects === 1 ? '' : 's') + '.'];
+    if (tot.existing) lines.push(tot.existing + ' already there, skipped.');
+    if (tot.empty) lines.push(tot.empty + ' empty or unreadable in the copy, skipped.');
+    alert(lines.join('\n'));
+}
+
+function processBulkImportFlat() {
     const raw = document.getElementById('bulk-import-input').value.trim();
     if (!raw) { alert('Paste some JSON first.'); return; }
     let data;
