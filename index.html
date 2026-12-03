@@ -85,6 +85,7 @@
         border:1px solid #ccc!important; width:100%;
         resize:both; overflow:auto; box-sizing:border-box;
         padding:2rem!important; max-width:100%; min-height:300px;
+        color:#000000;
         background: #ffffff !important;
         }
         .letter-container { display:inline-block; }
@@ -1289,6 +1290,7 @@
         .tsom-top{display:flex;align-items:center;gap:11px}
         .tsom-sub{font-size:12px;color:var(--text-muted);margin-top:5px;padding-left:20px}
         #result img { display:block; margin:0 auto; max-width:100%; height:auto; }
+        #result, #slideshow-overlay .letter-container { color:#000000; }
         #result.fs-present img {
             width: 100%;
             height: calc(100vh - 10rem);
@@ -3638,7 +3640,7 @@ function populateContainer() {
         var $letter = text[i] === " "
             ? $('<span class="baseletter whitespace">0</span>')
             : $('<span class="baseletter">' + text[i] + '&hairsp;</span>');
-        var $space = $('<span id="space' + (idcount++) + '" class="letter">&hairsp;&hairsp;</span>');
+        var $space = $('<span id="space' + (idcount++) + '" class="letter">&hairsp;</span>');
         $lc.append($space).append($letter);
         $c.append($lc);
     }
@@ -3648,7 +3650,7 @@ function populateContainer() {
 function addStack() {
     $('#container').find('.letter-container').each(function() {
         $(this).prepend(
-            $('<span style="margin-bottom:-1rem;" id="space' + (idcount++) + '" class="letter">&hairsp;&hairsp;</span>')
+            $('<span style="margin-bottom:-1rem;" id="space' + (idcount++) + '" class="letter">&hairsp;</span>')
         );
     });
     bindLetterClicks();
@@ -3723,7 +3725,7 @@ function boxOriginalHtml($s) {
         counts[h] = (counts[h] || 0) + 1;
         if (counts[h] > bestN) { bestN = counts[h]; best = h; }
     });
-    return { html: best !== null ? best : '&hairsp;&hairsp;', known: false };
+    return { html: best !== null ? best : '&hairsp;', known: false };
 }
 
 function applyToSelected(html) {
@@ -7841,7 +7843,7 @@ function cleanStackSlot(slot) {
 
     const out = [];
     // The hairspace is what gives an empty slot its height. Without it a wide stack slot collapses.
-    if (isWide || CLEAN_KEEP_STRUT_ALL_STACKS) out.push(document.createTextNode(CLEAN_HAIR));
+    // No placeholder hairspace at the start of empty stack, wide stack and custom overlined slots.
 
     items.forEach(function (it, i) {
         if (i > 0 && !isOverlinedBox) {
@@ -18390,7 +18392,7 @@ const LETTER_RE = /[\u1200-\u135A\u1380-\u138F\u2D80-\u2DDF\uAB00-\uAB2F]/;
 const JUNK_RE = /[\u200A-\u200D\u2060\uFEFF\u00A0]/g;
 const EMPTY = '∅';
 const SPACE = '␣';
-const HAIR2 = '\u200A\u200A';
+const HAIR2 = '\u200A';
 const MELK_RE = /መልክ|melk/i;
 const OPEN_ORDER = ['O1', 'O2', 'O3', 'O23', 'O4', 'O5'];
 const END_ORDER = ['E1', 'E2', 'E3', 'E4', 'E14', 'E23', 'E5'];
