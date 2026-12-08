@@ -19746,5 +19746,328 @@ document.addEventListener('keydown', function (e) {
 window.__pa = { PA: PA, parsePiece: parsePiece, aggregate: aggregate, predictLine: predictLine, tokenizeInput: tokenizeInput, buildCols: buildCols, pieceHtml: pieceHtml, runTest: runTest, listFolders: listFolders, diffKeys: diffKeys, keyDist: keyDist, cutWords: cutWords, defCut: defCut, runChecks: runChecks };
 })();
 </script>
+<!-- ============ FONT SIZE CONTROL (editor): A−  [ size ▾ ]  A+ ============ -->
+<style>
+#fsGroup{display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border:1px solid #5a7aaa;border-radius:8px;background:#1a2a3a;color:#fff;font-family:sans-serif;font-size:0.9rem;}
+#fsGroup.fs-off{opacity:.65;}
+#fsGroup .fs-b{background:#2e4a6a;color:#fff;border:1px solid #5a7aaa;border-radius:6px;min-width:32px;height:30px;padding:0 8px;font-weight:bold;line-height:1;cursor:pointer;}
+#fsGroup .fs-b:hover{background:#3a5a82;}
+#fsGroup .fs-b:active{background:#b8860b;}
+#fsGroup .fs-pair{display:inline-flex;align-items:center;}
+#fsInput{width:58px;height:30px;text-align:center;border:1px solid #5a7aaa;border-radius:6px 0 0 6px;background:#fff;color:#1a2a3a;font-weight:bold;font-size:0.9rem;outline:none;padding:0 2px;}
+#fsInput:focus{border-color:#f0c040;box-shadow:0 0 0 2px rgba(240,192,64,.35);}
+#fsMenuBtn{border-radius:0 6px 6px 0 !important;margin-left:-1px;min-width:24px !important;padding:0 4px !important;}
+#fsTarget{height:30px;border:1px solid #5a7aaa;border-radius:6px;background:#2e4a6a;color:#fff;font-size:0.8rem;padding:0 4px;}
+#fsMenu{display:none;position:fixed;z-index:100000;max-height:260px;overflow-y:auto;min-width:84px;background:#fff;color:#1a2a3a;border:1px solid #5a7aaa;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:4px 0;font-family:sans-serif;}
+#fsMenu .fs-item{padding:5px 18px;cursor:pointer;font-size:.9rem;text-align:center;}
+#fsMenu .fs-item:hover{background:#eef3ff;}
+#fsMenu .fs-item.on{background:#fff4d6;font-weight:bold;box-shadow:inset 3px 0 0 #b8860b;}
+</style>
+<script>
+(function () {
+'use strict';
+if (document.getElementById('fsGroup')) return;
+
+/* ---------- settings you can change ---------- */
+const FS_UNIT = 'percent';   // 'percent' = 100 is the normal size of each item   |   'px' = real pixel sizes
+const FS_STEP = 5;           // how much A− / A+ change per click
+const FS_PRESETS = FS_UNIT === 'percent'
+    ? [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 140, 160, 200]
+    : [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96, 112, 128];
+const FS_MIN = FS_UNIT === 'percent' ? 10 : 6;
+const FS_MAX = 400;
+const FS_SCALE_MARGINS = true;   // stacks keep their shape: inline offsets (like -3.7rem) shrink/grow with the glyph
+const SUFFIX = FS_UNIT === 'percent' ? '%' : '';
+
+/* ---------- what counts as a "milikit" inside a box ---------- */
+const MILIKIT_SEL = ['.ihita', '.seregela', '.tirikeza', '.others', '.basics', '.added', '.cussta', '[contenteditable="false"]']
+    .map(function (s) { return '.letter ' + s; }).join(',');
+
+const byId = function (id) { return document.getElementById(id); };
+const box = function () { return byId('container'); };
+const editorActive = function () { const p = byId('page-editor'); return !!p && p.classList.contains('active'); };
+const inBox = function (r) { const c = box(); return !!(c && r && c.contains(r.commonAncestorContainer)); };
+
+let saved = null;          // last real highlight made inside the editor
+let lastUniform = null;    // the size shown in the box right now (null = mixed / nothing)
+let timer = null;
+let lastSnap = { at: 0, top: null };
+
+/* ---------- the highlight ---------- */
+document.addEventListener('selectionchange', function () {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+        const r = sel.getRangeAt(0);
+        if (inBox(r)) saved = r.collapsed ? null : r.cloneRange();   // a click (caret only) clears it
+    }
+    schedule();
+});
+
+function activeRange() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+        const r = sel.getRangeAt(0);
+        if (inBox(r)) return r.collapsed ? null : r;
+    }
+    return (saved && !saved.collapsed && inBox(saved)) ? saved : null;
+}
+
+// true if the range covers at least one character / part of the element's content
+function overlaps(range, el) {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+    return !r.collapsed;
+}
+
+function restore() {
+    if (!saved || saved.collapsed || !inBox(saved)) return;
+    const c = box();
+    try {
+        if (document.activeElement !== c) c.focus({ preventScroll: true });
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(saved.cloneRange());
+    } catch (e) {}
+}
+
+/* ---------- finding what to resize ---------- */
+function collectTargets() {
+    const c = box();
+    const modeEl = byId('fsTarget');
+    const mode = modeEl ? modeEl.value : 'both';
+    const set = new Set();
+    let source = 'none';
+    if (c) {
+        const range = activeRange();
+        if (range) {
+            source = 'text';
+            c.querySelectorAll('.letter-container').forEach(function (lc) {
+                if (!range.intersectsNode(lc)) return;
+                const bl = lc.querySelector('.baseletter');
+                const baseHit = !!bl && overlaps(range, bl);
+                if (mode !== 'milikits' && baseHit) set.add(bl);
+                if (mode !== 'letters') {
+                    lc.querySelectorAll(MILIKIT_SEL).forEach(function (el) {
+                        if (baseHit || overlaps(range, el)) set.add(el);
+                    });
+                }
+            });
+        } else if (mode !== 'letters') {
+            let boxes = Array.from(c.querySelectorAll('.letter.multi-selected, .cussta.multi-selected'));
+            if (!boxes.length && typeof selectedSpanId === 'string' && selectedSpanId) {
+                const one = c.querySelector('#' + CSS.escape(selectedSpanId));
+                if (one) boxes = [one];
+            }
+            if (boxes.length) source = 'box';
+            boxes.forEach(function (b) {
+                if (b.matches('.cussta')) set.add(b);
+                b.querySelectorAll(MILIKIT_SEL).forEach(function (el) { set.add(el); });
+            });
+        }
+    }
+    const els = Array.from(set);
+    const letters = els.filter(function (el) { return el.classList.contains('baseletter'); }).length;
+    return { els: els, source: source, letters: letters, milikits: els.length - letters };
+}
+
+/* ---------- sizes ---------- */
+function px(el) { return parseFloat(getComputedStyle(el).fontSize) || 0; }
+function baseOf(el) { return parseFloat(el.getAttribute('data-fs-base')) || px(el); }
+function toUnit(el) {
+    const cur = px(el);
+    if (FS_UNIT === 'px') return cur;
+    const b = baseOf(el);
+    return b ? cur / b * 100 : 100;
+}
+function fromUnit(el, v) { return FS_UNIT === 'px' ? v : baseOf(el) * v / 100; }
+function uval(el) { return Math.round(toUnit(el)); }
+function clamp(v) { return Math.min(FS_MAX, Math.max(FS_MIN, v)); }
+function round1(x) { return Math.round(x * 10) / 10; }
+
+// remember the item's own original size the first time it is changed, so Reset can bring it back exactly
+function ensureOrig(el) {
+    if (el.hasAttribute('data-fs-orig')) return;
+    const v = el.style.getPropertyValue('font-size');
+    const p = el.style.getPropertyPriority('font-size');
+    el.setAttribute('data-fs-orig', v ? v + '|' + p : '');
+    el.setAttribute('data-fs-base', String(round1(px(el))));
+}
+
+function scaleMargins(el, ratio) {
+    if (!FS_SCALE_MARGINS || !isFinite(ratio) || ratio <= 0 || Math.abs(ratio - 1) < 0.001) return;
+    const cs = getComputedStyle(el);
+    ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].forEach(function (p) {
+        if (!el.style.getPropertyValue(p)) return;          // only offsets written into this item (stack glyphs, slots)
+        const cur = parseFloat(cs.getPropertyValue(p));
+        if (!cur) return;
+        el.style.setProperty(p, round1(cur * ratio) + 'px', el.style.getPropertyPriority(p));
+    });
+}
+
+function resetEl(el) {
+    if (!el.hasAttribute('data-fs-orig')) return;
+    const cur = px(el), base = parseFloat(el.getAttribute('data-fs-base')) || cur;
+    scaleMargins(el, base / cur);
+    const o = el.getAttribute('data-fs-orig');
+    el.style.removeProperty('font-size');
+    if (o) { const parts = o.split('|'); el.style.setProperty('font-size', parts[0], parts[1] || ''); }
+    el.removeAttribute('data-fs-orig');
+    el.removeAttribute('data-fs-base');
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+}
+
+/* ---------- undo (one Undo step for a burst of clicks) ---------- */
+function snapshot() {
+    const now = Date.now();
+    const top = _undoStack.length ? _undoStack[_undoStack.length - 1] : null;
+    if (lastSnap.top !== null && top === lastSnap.top && now - lastSnap.at < 2000) { lastSnap.at = now; return; }
+    snapshotForUndo();
+    lastSnap = { at: now, top: _undoStack[_undoStack.length - 1] };
+}
+
+function hint(t) {
+    const label = { both: 'Letters + milikits', letters: 'Letters', milikits: 'Milikits' }[byId('fsTarget').value];
+    const msg = t.source === 'text'
+        ? 'Nothing in that highlight to resize with the "' + label + '" setting. Change the setting next to the buttons.'
+        : 'Highlight some letters first (drag with the mouse, or hold Shift and press the arrow keys). To resize only the milikits in one box, click that box.';
+    if (typeof showToast === 'function') showToast(msg, 'warning'); else alert(msg);
+}
+
+/* ---------- do it ---------- */
+function run(kind, value) {
+    const t = collectTargets();
+    if (!t.els.length) { hint(t); restore(); return; }
+    const plan = [];
+    t.els.forEach(function (el) {
+        if (kind === 'reset') { if (el.hasAttribute('data-fs-orig')) plan.push({ el: el }); return; }
+        const cur = px(el);
+        const want = kind === 'bump' ? uval(el) + value : value;
+        const next = round1(fromUnit(el, clamp(want)));
+        if (next > 0 && Math.abs(next - cur) >= 0.05) plan.push({ el: el, cur: cur, next: next });
+    });
+    if (!plan.length) { restore(); schedule(); return; }
+    snapshot();
+    plan.forEach(function (p) {
+        if (kind === 'reset') { resetEl(p.el); return; }
+        ensureOrig(p.el);
+        scaleMargins(p.el, p.next / p.cur);
+        p.el.style.setProperty('font-size', p.next + 'px', 'important');
+    });
+    if (typeof triggerAutoSave === 'function') triggerAutoSave();
+    restore();
+    schedule();
+}
+
+/* ---------- the toolbar control ---------- */
+const g = document.createElement('div');
+g.id = 'fsGroup';
+g.innerHTML =
+    '<button type="button" id="fsDown" class="fs-b" title="Smaller   (Ctrl+Shift+,)">A\u2212</button>' +
+    '<span class="fs-pair"><input id="fsInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">' +
+    '<button type="button" id="fsMenuBtn" class="fs-b" title="Pick a size">\u25BE</button></span>' +
+    '<button type="button" id="fsUp" class="fs-b" title="Bigger   (Ctrl+Shift+.)">A+</button>' +
+    '<select id="fsTarget" title="What the size change applies to">' +
+    '<option value="both">Both</option><option value="letters">Letters</option><option value="milikits">Milikits</option></select>' +
+    '<button type="button" id="fsReset" class="fs-b" title="Back to the normal size">\u21BA</button>';
+
+const anchor = byId('notesBtn');
+const bar = document.querySelector('#page-editor .file-form .d-flex');
+if (anchor) anchor.insertAdjacentElement('afterend', g);
+else if (bar) bar.appendChild(g);
+else return;
+
+const input = byId('fsInput');
+const menu = document.createElement('div');
+menu.id = 'fsMenu';
+FS_PRESETS.forEach(function (v) {
+    const it = document.createElement('div');
+    it.className = 'fs-item';
+    it.dataset.v = String(v);
+    it.textContent = v + SUFFIX;
+    menu.appendChild(it);
+});
+document.body.appendChild(menu);
+
+// pressing the buttons must not take the highlight away from the text
+g.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
+menu.addEventListener('mousedown', function (e) { e.preventDefault(); });
+
+byId('fsDown').onclick = function () { run('bump', -FS_STEP); };
+byId('fsUp').onclick = function () { run('bump', FS_STEP); };
+byId('fsReset').onclick = function () { run('reset'); };
+byId('fsTarget').addEventListener('change', function () { restore(); schedule(); });
+
+function openMenu() {
+    const r = input.getBoundingClientRect();
+    menu.style.left = Math.max(4, r.left) + 'px';
+    menu.style.top = (r.bottom + 4) + 'px';
+    menu.style.display = 'block';
+    [].forEach.call(menu.children, function (it) { it.classList.toggle('on', lastUniform !== null && +it.dataset.v === lastUniform); });
+}
+function closeMenu() { menu.style.display = 'none'; }
+
+byId('fsMenuBtn').onclick = function () { if (menu.style.display === 'block') closeMenu(); else openMenu(); };
+menu.addEventListener('click', function (e) {
+    const it = e.target.closest('.fs-item');
+    if (!it) return;
+    closeMenu();
+    run('set', parseFloat(it.dataset.v));
+});
+document.addEventListener('mousedown', function (e) {
+    if (menu.style.display === 'block' && !menu.contains(e.target) && !e.target.closest('#fsMenuBtn')) closeMenu();
+}, true);
+window.addEventListener('scroll', function (e) { if (!menu.contains(e.target)) closeMenu(); }, true);
+window.addEventListener('resize', closeMenu);
+
+function commitInput() {
+    const v = parseFloat(String(input.value).replace(',', '.'));
+    if (!isFinite(v) || v <= 0) { schedule(); return; }
+    run('set', v);
+    if (!saved) input.blur();
+}
+input.addEventListener('focus', function () { setTimeout(function () { input.select(); }, 0); });
+input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); commitInput(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); input.blur(); restore(); schedule(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); openMenu(); }
+});
+input.addEventListener('change', commitInput);
+
+/* Google Docs style shortcuts:  Ctrl+Shift+.  bigger   Ctrl+Shift+,  smaller */
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeMenu();
+    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return;
+    if (e.code !== 'Period' && e.code !== 'Comma') return;
+    if (!editorActive() || document.querySelector('.sd-overlay')) return;
+    const t = e.target;
+    if (t && t.closest && !t.closest('#container, #fsGroup')) return;
+    e.preventDefault();
+    run('bump', e.code === 'Period' ? FS_STEP : -FS_STEP);
+});
+
+/* ---------- keep the number in the box up to date ---------- */
+function schedule() { clearTimeout(timer); timer = setTimeout(refreshUI, 80); }
+
+function refreshUI() {
+    if (!editorActive() || document.activeElement === input) return;
+    const t = collectTargets();
+    const vals = t.els.map(uval);
+    const uniform = (vals.length && vals.every(function (v) { return v === vals[0]; })) ? vals[0] : null;
+    lastUniform = uniform;
+    input.value = uniform === null ? '' : uniform + SUFFIX;
+    input.placeholder = t.els.length ? '\u2014' : '';
+    g.classList.toggle('fs-off', !t.els.length);
+    input.title = t.els.length
+        ? t.letters + ' letter' + (t.letters === 1 ? '' : 's') + ', ' + t.milikits + ' milikit' + (t.milikits === 1 ? '' : 's') + ' selected'
+        : 'Highlight letters or milikits (or click a box) to resize them';
+}
+
+// clicking a box / inserting a milikit changes the glow, not the text highlight
+document.addEventListener('click', schedule, true);
+schedule();
+})();
+</script>
 </body>
 </html>
