@@ -19779,8 +19779,10 @@ const FS_SCALE_MARGINS = true;   // stacks keep their shape: inline offsets (lik
 const SUFFIX = FS_UNIT === 'percent' ? '%' : '';
 
 /* ---------- what counts as a "milikit" inside a box (the base letter is NOT in this list) ---------- */
-const MILIKIT_SEL = ['.ihita', '.seregela', '.tirikeza', '.others', '.basics', '.added', '.cussta', '[contenteditable="false"]']
-    .map(function (s) { return '.letter ' + s; }).join(',');
+// Stack parts (.cussta: the slots of Empty stack, Empty wide stack, Custom overlined) are containers, never targets.
+// Resizing a part made every milikit inside it inherit the new size, so they are excluded here.
+const MILIKIT_SEL = ['.ihita', '.seregela', '.tirikeza', '.others', '.basics', '.added', '.fs-typed', '[contenteditable="false"]']
+    .map(function (s) { return '.letter ' + s + ':not(.cussta)'; }).join(',');
 
 const byId = function (id) { return document.getElementById(id); };
 const box = function () { return byId('container'); };
@@ -19837,8 +19839,10 @@ function restore() {
 function collectTargets(forReset) {
     const c = box();
     const set = new Set();
+    const typed = [];   // text you typed into the boxes (never the base letter)
     let source = 'none';
     if (c) {
+        // Only a highlight (mouse drag or Shift + arrow keys) picks milikits. Clicking a box picks nothing here.
         const range = activeRange();
         if (range) {
             source = 'text';
@@ -19850,22 +19854,81 @@ function collectTargets(forReset) {
                 lc.querySelectorAll(MILIKIT_SEL).forEach(function (el) {
                     if (baseHit || overlaps(range, el)) set.add(el);
                 });
-            });
-        } else {
-            let boxes = Array.from(c.querySelectorAll('.letter.multi-selected, .cussta.multi-selected'));
-            if (!boxes.length && typeof selectedSpanId === 'string' && selectedSpanId) {
-                const one = c.querySelector('#' + CSS.escape(selectedSpanId));
-                if (one) boxes = [one];
-            }
-            if (boxes.length) source = 'box';
-            boxes.forEach(function (b) {
-                if (b.matches('.cussta')) set.add(b);
-                b.querySelectorAll(MILIKIT_SEL).forEach(function (el) { set.add(el); });
+                // Typed text: only text inside the miliket boxes (.letter). The base letter sits outside them, so it is never caught.
+                if (!forReset) {
+                    lc.querySelectorAll('.letter').forEach(function (cell) {
+                        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+                        let tn;
+                        while ((tn = walker.nextNode())) {
+                            const pe = tn.parentElement;
+                            if (!pe || pe.closest(MILIKIT_SEL)) continue;          // already a milikit, or typed text resized before
+                            if (!baseHit && !range.intersectsNode(tn)) continue;
+                            const part = typedPart(range, tn, baseHit);
+                            if (part) typed.push(part);
+                        }
+                    });
+                }
+                // ↺ only: also puts back a stack part that the earlier version resized as a whole
+                if (forReset) {
+                    lc.querySelectorAll('.cussta[data-fs-orig]').forEach(function (el) {
+                        if (baseHit || overlaps(range, el)) set.add(el);
+                    });
+                }
             });
         }
     }
-    return { els: Array.from(set), source: source };
+    return { els: Array.from(set), typed: typed, source: source };
 }
+
+/* ---------- typed text ---------- */
+const TYPED_SPACE = /[\s\u200A-\u200D\u2060\uFEFF\u00A0]/;
+
+// The highlighted part of one typed text node, without spaces/hairspaces at its edges. null = nothing visible.
+function typedPart(range, tn, whole) {
+    let a = 0, b = tn.length;
+    if (!whole) {
+        const r = document.createRange();
+        r.selectNodeContents(tn);
+        if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+        if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+        if (r.collapsed || r.startContainer !== tn || r.endContainer !== tn) return null;
+        a = r.startOffset; b = r.endOffset;
+    }
+    const s = tn.nodeValue;
+    while (a < b && TYPED_SPACE.test(s.charAt(a))) a++;
+    while (b > a && TYPED_SPACE.test(s.charAt(b - 1))) b--;
+    return a < b ? { node: tn, a: a, b: b, host: tn.parentNode } : null;
+}
+
+// Puts only the highlighted characters into their own span so they can get a size. Neighbouring text is untouched.
+function wrapTyped(it) {
+    let node = it.node;
+    if (it.b < node.length) node.splitText(it.b);
+    if (it.a > 0) node = node.splitText(it.a);
+    const span = document.createElement('span');
+    span.className = 'fs-typed';
+    node.parentNode.insertBefore(span, node);
+    span.appendChild(node);
+    return span;
+}
+
+// Keeps the new spans inside the highlight, so you can keep pressing A− / A+.
+function coverSpans(spans) {
+    if (!spans.length) return;
+    const base = activeRange() || saved;
+    let r;
+    if (base) r = base.cloneRange();
+    else { r = document.createRange(); r.selectNode(spans[0]); }
+    spans.forEach(function (s) {
+        const sr = document.createRange();
+        sr.selectNode(s);
+        if (r.compareBoundaryPoints(Range.START_TO_START, sr) > 0) r.setStartBefore(s);
+        if (r.compareBoundaryPoints(Range.END_TO_END, sr) < 0) r.setEndAfter(s);
+    });
+    saved = r;
+}
+
+function typedUval(it) { return FS_UNIT === 'percent' ? 100 : Math.round(px(it.host)); }
 
 /* ---------- sizes ---------- */
 function px(el) { return parseFloat(getComputedStyle(el).fontSize) || 0; }
@@ -19882,12 +19945,49 @@ function clamp(v) { return Math.min(FS_MAX, Math.max(FS_MIN, v)); }
 function round1(x) { return Math.round(x * 10) / 10; }
 
 // remember the milikit's own original size the first time it is changed, so Reset can bring it back exactly
+// Height of the element's own line box (the space it takes in its box), in px
+function lineBoxPx(el) {
+    const cs = getComputedStyle(el);
+    const lh = parseFloat(cs.lineHeight);
+    if (!isNaN(lh)) return lh;                       // a fixed line height from CSS
+    const probe = document.createElement('span');    // line-height: normal → measure it with the same fonts and text
+    probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;display:block;line-height:normal;white-space:nowrap;margin:0;padding:0;border:0;';
+    probe.style.fontFamily = cs.fontFamily;
+    probe.style.fontSize = cs.fontSize;
+    probe.style.fontWeight = cs.fontWeight;
+    probe.style.fontStyle = cs.fontStyle;
+    probe.textContent = el.textContent || 'x';
+    document.body.appendChild(probe);
+    const h = probe.getBoundingClientRect().height;
+    probe.remove();
+    return h;
+}
+
 function ensureOrig(el) {
-    if (el.hasAttribute('data-fs-orig')) return;
-    const v = el.style.getPropertyValue('font-size');
-    const p = el.style.getPropertyPriority('font-size');
-    el.setAttribute('data-fs-orig', v ? v + '|' + p : '');
-    el.setAttribute('data-fs-base', String(round1(px(el))));
+    if (!el.hasAttribute('data-fs-orig')) {
+        const v = el.style.getPropertyValue('font-size');
+        const p = el.style.getPropertyPriority('font-size');
+        el.setAttribute('data-fs-orig', v ? v + '|' + p : '');
+        el.setAttribute('data-fs-base', String(round1(px(el))));
+    }
+    if (!el.hasAttribute('data-fs-lh')) {
+        const cur = px(el), base = baseOf(el);
+        // Resized by the older version: put its margins back to normal first, they are no longer scaled
+        if (Math.abs(cur - base) >= 0.05) scaleMargins(el, base / cur);
+        const lv = el.style.getPropertyValue('line-height');
+        const lp = el.style.getPropertyPriority('line-height');
+        el.setAttribute('data-fs-lho', lv ? lv + '|' + lp : '');
+        const fixed = !isNaN(parseFloat(getComputedStyle(el).lineHeight));
+        const lh = fixed ? lineBoxPx(el) : lineBoxPx(el) * base / cur;   // the line box at its 100% size
+        el.setAttribute('data-fs-lh', String(round1(lh)));
+    }
+}
+
+// The milikit keeps the exact space it had at 100%, so it shrinks or grows around its own middle
+// and never moves the other milikits in the box.
+function anchor(el) {
+    const lh = parseFloat(el.getAttribute('data-fs-lh'));
+    if (lh > 0) el.style.setProperty('line-height', lh + 'px', 'important');
 }
 
 function scaleMargins(el, ratio) {
@@ -19904,13 +20004,25 @@ function scaleMargins(el, ratio) {
 function resetEl(el) {
     if (!el.hasAttribute('data-fs-orig')) return;
     const cur = px(el), base = parseFloat(el.getAttribute('data-fs-base')) || cur;
-    scaleMargins(el, base / cur);
+    if (!el.hasAttribute('data-fs-lh')) scaleMargins(el, base / cur);   // only the older version scaled margins
     const o = el.getAttribute('data-fs-orig');
     el.style.removeProperty('font-size');
     if (o) { const parts = o.split('|'); el.style.setProperty('font-size', parts[0], parts[1] || ''); }
+    if (el.hasAttribute('data-fs-lh')) {
+        const lo = el.getAttribute('data-fs-lho') || '';
+        el.style.removeProperty('line-height');
+        if (lo) { const lp = lo.split('|'); el.style.setProperty('line-height', lp[0], lp[1] || ''); }
+    }
     el.removeAttribute('data-fs-orig');
     el.removeAttribute('data-fs-base');
+    el.removeAttribute('data-fs-lh');
+    el.removeAttribute('data-fs-lho');
     if (!el.getAttribute('style')) el.removeAttribute('style');
+    if (el.classList.contains('fs-typed') && !el.getAttribute('style') && el.parentNode) {
+        const p = el.parentNode;
+        while (el.firstChild) p.insertBefore(el.firstChild, el);
+        p.removeChild(el);
+    }
 }
 
 /* ---------- undo (one Undo step for a burst of clicks) ---------- */
@@ -19924,15 +20036,15 @@ function snapshot() {
 
 function hint(t) {
     const msg = t.source === 'text'
-        ? 'There are no milikits in that highlight. Only milikits are resized, the letters keep their size.'
-        : 'Highlight some letters first (drag with the mouse, or hold Shift and press the arrow keys) and the milikits above them are resized, or click one box to resize just its milikits. The letters themselves never change.';
+        ? 'There is nothing to resize in that highlight. Only milikits and text you typed into the boxes are resized. The base letters keep their size.'
+        : 'Highlight the milikits you want to resize first: drag over them with the mouse, or hold Shift and press the arrow keys. Only the highlighted milikits change. Highlighting a letter resizes all the milikits above it. The letters themselves never change.';
     if (typeof showToast === 'function') showToast(msg, 'warning'); else alert(msg);
 }
 
 /* ---------- do it ---------- */
 function run(kind, value) {
     const t = collectTargets(kind === 'reset');
-    if (!t.els.length) { hint(t); restore(); return; }
+    if (!t.els.length && !t.typed.length) { hint(t); restore(); return; }
     const plan = [];
     t.els.forEach(function (el) {
         if (kind === 'reset') { if (el.hasAttribute('data-fs-orig')) plan.push({ el: el }); return; }
@@ -19941,14 +20053,34 @@ function run(kind, value) {
         const next = round1(fromUnit(el, clamp(want)));
         if (next > 0 && Math.abs(next - cur) >= 0.05) plan.push({ el: el, cur: cur, next: next });
     });
-    if (!plan.length) { restore(); schedule(); return; }
+    // Typed text that has never been resized: it only gets its own span when it actually changes size
+    const typedPlan = [];
+    if (kind !== 'reset') {
+        t.typed.forEach(function (it) {
+            const cur = px(it.host);
+            const now = FS_UNIT === 'percent' ? 100 : cur;
+            const want = kind === 'bump' ? Math.round(now) + value : value;
+            const next = round1(FS_UNIT === 'percent' ? cur * clamp(want) / 100 : clamp(want));
+            if (next > 0 && Math.abs(next - cur) >= 0.05) typedPlan.push({ it: it, next: next });
+        });
+    }
+    if (!plan.length && !typedPlan.length) { restore(); schedule(); return; }
     snapshot();
     plan.forEach(function (p) {
         if (kind === 'reset') { resetEl(p.el); return; }
         ensureOrig(p.el);
-        scaleMargins(p.el, p.next / p.cur);
         p.el.style.setProperty('font-size', p.next + 'px', 'important');
+        anchor(p.el);
     });
+    const newSpans = [];
+    typedPlan.forEach(function (p) {
+        const span = wrapTyped(p.it);
+        ensureOrig(span);
+        span.style.setProperty('font-size', p.next + 'px', 'important');
+        anchor(span);
+        newSpans.push(span);
+    });
+    coverSpans(newSpans);
     if (typeof triggerAutoSave === 'function') triggerAutoSave();
     restore();
     schedule();
@@ -19964,9 +20096,9 @@ g.innerHTML =
     '<button type="button" id="fsUp" class="fs-b" title="Bigger milikits   (Ctrl+Shift+.)">A+</button>' +
     '<button type="button" id="fsReset" class="fs-b" title="Back to the normal milikit size">\u21BA</button>';
 
-const anchor = byId('notesBtn');
+const notesAnchor = byId('notesBtn');
 const bar = document.querySelector('#page-editor .file-form .d-flex');
-if (anchor) anchor.insertAdjacentElement('afterend', g);
+if (notesAnchor) notesAnchor.insertAdjacentElement('afterend', g);
 else if (bar) bar.appendChild(g);
 else return;
 
@@ -20044,15 +20176,16 @@ function schedule() { clearTimeout(timer); timer = setTimeout(refreshUI, 80); }
 function refreshUI() {
     if (!editorActive() || document.activeElement === input) return;
     const t = collectTargets(false);
-    const vals = t.els.map(uval);
-    const uniform = (vals.length && vals.every(function (v) { return v === vals[0]; })) ? vals[0] : null;
+    const vals = t.els.map(uval).concat(t.typed.map(typedUval));
+    const count = vals.length;
+    const uniform = (count && vals.every(function (v) { return v === vals[0]; })) ? vals[0] : null;
     lastUniform = uniform;
     input.value = uniform === null ? '' : uniform + SUFFIX;
-    input.placeholder = t.els.length ? '\u2014' : '';
-    g.classList.toggle('fs-off', !t.els.length);
-    input.title = t.els.length
-        ? t.els.length + ' milikit' + (t.els.length === 1 ? '' : 's') + ' selected'
-        : 'Highlight letters (or click a box) to resize their milikits';
+    input.placeholder = count ? '\u2014' : '';
+    g.classList.toggle('fs-off', !count);
+    input.title = count
+        ? count + ' item' + (count === 1 ? '' : 's') + ' selected'
+        : 'Highlight milikits (mouse or Shift + arrow keys) to resize them';
 }
 
 // clicking a box / inserting a milikit changes the glow, not the text highlight
