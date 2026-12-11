@@ -20060,5 +20060,164 @@ document.addEventListener('click', schedule, true);
 schedule();
 })();
 </script>
+<!-- ============ MULTI COPY: DRAG TO SELECT BOXES ============ -->
+<style>
+#container.multi-select-mode,
+#container.multi-select-mode .letter,
+#container.multi-select-mode .baseletter { cursor: crosshair; }
+#mqBox { position: fixed; z-index: 99990; pointer-events: none; box-sizing: border-box;
+         border: 1.5px dashed #1abc9c; background: rgba(26,188,156,0.14); border-radius: 3px; }
+</style>
+<script>
+(function () {
+'use strict';
+
+/* ---------- settings you can change ---------- */
+const MQ_THRESHOLD = 4;     // px the mouse must move before it counts as a drag (less = a normal click)
+const MQ_INSET_Y   = 0.2;   // a box counts as touched when the rectangle reaches its middle 60%. Rows overlap slightly, this stops neighbouring rows being grabbed by accident. Use 0 to select on any touch
+const MQ_EDGE      = 70;    // px from the top / bottom of the window where the page scrolls by itself
+const MQ_SPEED     = 18;    // how fast it scrolls (px per tick)
+
+let drag = null;            // the drag in progress
+let mark = null;            // the dashed rectangle on screen
+let suppressClick = false;  // true right after a drag, so the release is not also counted as a click
+let hints = 0;
+
+function inMulti() { return typeof multiSelectMode !== 'undefined' && multiSelectMode; }
+
+/* press the mouse (only while Multi Copy is in selecting mode) */
+document.addEventListener('mousedown', function (e) {
+    if (!inMulti() || e.button !== 0) return;
+    const c = document.getElementById('container');
+    if (!c || !c.contains(e.target)) return;
+    const cr = c.getBoundingClientRect();
+    if (e.clientX > cr.right - 22 && e.clientY > cr.bottom - 22) return;   // leave the resize grip alone
+    e.preventDefault();                                                      // no caret or text highlight while picking boxes
+    drag = {
+        sx: e.clientX + window.scrollX, sy: e.clientY + window.scrollY,     // start point, fixed on the page
+        lastX: e.clientX, lastY: e.clientY,
+        remove: e.altKey,                                                    // Alt + drag takes boxes OUT of the selection
+        active: false, cells: null, base: null, timer: null
+    };
+}, true);
+
+/* move the mouse */
+document.addEventListener('mousemove', function (e) {
+    if (!drag) return;
+    if (!inMulti()) { cancelDrag(); return; }                                // Esc / Cancel pressed mid-drag
+    if (e.buttons === 0) { finish(); return; }                               // button was released outside the window
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+    if (!drag.active) {
+        const dx = e.clientX + window.scrollX - drag.sx;
+        const dy = e.clientY + window.scrollY - drag.sy;
+        if (Math.sqrt(dx * dx + dy * dy) < MQ_THRESHOLD) return;
+        startMarquee();
+    }
+    update();
+}, true);
+
+/* let go */
+document.addEventListener('mouseup', function () { finish(); }, true);
+
+/* the release of a drag must not also toggle the box under the mouse */
+document.addEventListener('click', function (e) {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+    e.preventDefault();
+}, true);
+
+function startMarquee() {
+    const c = document.getElementById('container');
+    const sx = window.scrollX, sy = window.scrollY;
+    drag.cells = [];
+    c.querySelectorAll('.letter').forEach(function (el) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const inset = r.height * MQ_INSET_Y;
+        drag.cells.push({ el: el, l: r.left + sx, r: r.right + sx, t: r.top + sy + inset, b: r.bottom + sy - inset });
+    });
+    drag.base = new Set(c.querySelectorAll('.letter.multi-selected'));      // what was already selected before this drag stays selected
+    drag.active = true;
+    mark = document.createElement('div');
+    mark.id = 'mqBox';
+    document.body.appendChild(mark);
+    document.body.style.userSelect = 'none';
+    drag.timer = setInterval(autoScroll, 30);
+}
+
+function update() {
+    if (!drag || !drag.active) return;
+    const sx = window.scrollX, sy = window.scrollY;
+    const cx = drag.lastX + sx, cy = drag.lastY + sy;
+    const L = Math.min(drag.sx, cx), R = Math.max(drag.sx, cx);
+    const T = Math.min(drag.sy, cy), B = Math.max(drag.sy, cy);
+
+    mark.style.left = (L - sx) + 'px';
+    mark.style.top = (T - sy) + 'px';
+    mark.style.width = (R - L) + 'px';
+    mark.style.height = (B - T) + 'px';
+
+    let changed = false;
+    drag.cells.forEach(function (cell) {
+        const touched = cell.l < R && cell.r > L && cell.t < B && cell.b > T;
+        let want = drag.base.has(cell.el);
+        if (touched) want = !drag.remove;
+        if (cell.el.classList.contains('multi-selected') !== want) {
+            cell.el.classList.toggle('multi-selected', want);
+            changed = true;
+        }
+    });
+    if (changed && typeof updateMultiBtn === 'function') updateMultiBtn();
+}
+
+function autoScroll() {
+    if (!drag || !drag.active) return;
+    const bar = document.querySelector('#page-editor .file-form');
+    const topEdge = Math.max(MQ_EDGE, bar ? bar.getBoundingClientRect().bottom + 20 : 0);
+    let dy = 0;
+    if (drag.lastY < topEdge) dy = -MQ_SPEED;
+    else if (drag.lastY > window.innerHeight - MQ_EDGE) dy = MQ_SPEED;
+    if (dy) { window.scrollBy(0, dy); update(); }
+}
+
+function cleanup() {
+    if (drag && drag.timer) clearInterval(drag.timer);
+    if (mark) { mark.remove(); mark = null; }
+    document.body.style.userSelect = '';
+}
+
+function finish() {
+    if (!drag) return;
+    const wasDrag = drag.active;
+    cleanup();
+    drag = null;
+    if (wasDrag) {
+        suppressClick = true;
+        setTimeout(function () { suppressClick = false; }, 0);
+        if (typeof updateMultiBtn === 'function') updateMultiBtn();
+    }
+}
+
+function cancelDrag() {
+    cleanup();
+    drag = null;
+}
+
+/* a short reminder the first couple of times Multi Copy is switched on */
+document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#multiCopyBtn') || inMulti() || hints >= 2) return;
+    setTimeout(function () {
+        if (!inMulti()) return;
+        hints++;
+        if (typeof showToast === 'function') {
+            showToast('Drag over boxes to select them. Drag again to add more. Alt + drag removes. Click a box to toggle it.', 'info');
+        }
+    }, 0);
+}, true);
+})();
+</script>
 </body>
 </html>
