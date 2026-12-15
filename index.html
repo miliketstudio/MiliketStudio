@@ -89,6 +89,9 @@
         background: #ffffff !important;
         }
         .letter-container { display:inline-block; }
+        /* NyalaWeb: same Ge'ez font on every device */
+        @font-face { font-family:'NyalaWeb'; src:url('fonts/nyala.woff2') format('woff2'); font-display:swap; }
+        .letter-container, .letter-container * { font-family:'NyalaWeb', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', 'Liberation Sans', Arial, sans-serif; }
         /* Boxes sit in front of the Geez base letter, so a click in the overlap goes to the box */
         #container .letter { position:relative; }
         #container { isolation:isolate; }
@@ -10293,7 +10296,8 @@ function ssEnsureFonts() {
     if (!document.fonts || !document.fonts.load) { _ssFontsPromise = Promise.resolve(); return _ssFontsPromise; }
     _ssFontsPromise = Promise.all([
         document.fonts.load('700 24px Lexend', 'Aa'),
-        document.fonts.load('40px "Abyssinica SIL"', '\u1200\u1230')
+        document.fonts.load('40px "Abyssinica SIL"', '\u1200\u1230'),
+        document.fonts.load('40px NyalaWeb', '\u1200\u1230')
     ]).then(function () {}, function (e) { console.warn('Slide fonts did not load:', e); });
     return _ssFontsPromise;
 }
