@@ -103,6 +103,10 @@
         .borders-off .letter,.borders-off .basics,.borders-off .added,.borders-off .cussta { border:none; }
         .basics { font-size:3rem; }
         .baseletter { line-height:4.5rem; font-size:5rem; z-index:900; color:#000000; cursor:text; }
+        /* Word space: fixed width, the same on every device */
+        .baseletter.whitespace,
+        #ss-geez-inner .baseletter.whitespace,
+        .ss-inter-geez .baseletter.whitespace { display:inline-block !important; width:38px !important; }
         #container .baseletter { position:relative; top:-9.85px; }
         .seregela,.tirikeza,.ihita,.others { text-decoration-line:underline; text-underline-offset:-0.9em; }
         .whitespace { visibility:hidden; }
@@ -3642,7 +3646,7 @@ function populateContainer() {
         var $lc = $('<div class="letter-container" id="letter-container' + i + '"></div>');
         var $letter = text[i] === " "
             ? $('<span class="baseletter whitespace">0</span>')
-            : $('<span class="baseletter">' + text[i] + '&hairsp;</span>');
+            : $('<span class="baseletter">' + text[i] + (('\u1362\u1364\u1361\u1360\u1368'.indexOf(text[i]) !== -1 || text[i + 1] === ' ') ? '' : '<span style="font-size:1rem;line-height:0">&hairsp;</span>') + '</span>');
         var $space = $('<span id="space' + (idcount++) + '" class="letter">&hairsp;</span>');
         $lc.append($space).append($letter);
         $c.append($lc);
