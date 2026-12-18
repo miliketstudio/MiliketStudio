@@ -8693,7 +8693,8 @@ function stripStrayFormatting(html) {
     const toRemove = [];
     let node;
     while ((node = walker.nextNode())) {
-        if (!node.nodeValue.trim() && !(node.parentElement && (node.parentElement.closest('.cussta') || node.parentElement.closest('.baseletter')))) toRemove.push(node);
+        // Ordinary whitespace between containers is still removed, but a text node holding a hairspace or thin space is kept
+        if (!node.nodeValue.trim() && !/[\u200A\u2009]/.test(node.nodeValue) && !(node.parentElement && (node.parentElement.closest('.cussta') || node.parentElement.closest('.baseletter')))) toRemove.push(node);
     }
     toRemove.forEach(n => n.remove());
     return t.innerHTML;
