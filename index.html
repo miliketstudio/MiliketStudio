@@ -8693,7 +8693,7 @@ function stripStrayFormatting(html) {
     const toRemove = [];
     let node;
     while ((node = walker.nextNode())) {
-        if (!node.nodeValue.trim() && !(node.parentElement && node.parentElement.closest('.cussta'))) toRemove.push(node);
+        if (!node.nodeValue.trim() && !(node.parentElement && (node.parentElement.closest('.cussta') || node.parentElement.closest('.baseletter')))) toRemove.push(node);
     }
     toRemove.forEach(n => n.remove());
     return t.innerHTML;
