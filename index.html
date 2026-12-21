@@ -126,6 +126,9 @@
         #container.multi-select-mode .baseletter { cursor:default; }
         #container .multi-selected { outline:2px solid #1abc9c !important; outline-offset:-2px; background:rgba(26,188,156,0.20) !important; }
         .cussta { cursor:pointer; font-size:2.5rem!important; display:inline-flex; }
+        /* Empty stack: fixed slot size, everything sits on the bottom of its slot */
+        .cussta[style*="margin-top:-3.5rem"], .cussta[style*="margin-top: -3.5rem"] { height:75px; align-items:flex-end; }
+        .cussta:has(+ .cussta[style*="margin-top:-3.5rem"]), .cussta:has(+ .cussta[style*="margin-top: -3.5rem"]) { height:62px; align-items:flex-end; }
         .added { margin-bottom:0.2rem; }
         .widestack .basics { line-height:1rem!important; }
         .file-form { position:sticky; top:0; background-color:white; z-index:10; width:100%; border-bottom:1px solid #ccc; padding-bottom:0.5rem; }
