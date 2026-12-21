@@ -128,7 +128,7 @@
         .cussta { cursor:pointer; font-size:2.5rem!important; display:inline-flex; }
         /* Empty stack: fixed slot size, everything sits on the bottom of its slot */
         .cussta[style*="margin-top:-3.5rem"], .cussta[style*="margin-top: -3.5rem"] { height:75px; align-items:flex-end; }
-        .cussta:has(+ .cussta[style*="margin-top:-3.5rem"]), .cussta:has(+ .cussta[style*="margin-top: -3.5rem"]) { height:62px; align-items:flex-end; }
+        .cussta:has(+ .cussta[style*="margin-top:-3.5rem"]), .cussta:has(+ .cussta[style*="margin-top: -3.5rem"]) { height:62px; align-items:flex-end; translate:0 9px; }
         .added { margin-bottom:0.2rem; }
         .widestack .basics { line-height:1rem!important; }
         .file-form { position:sticky; top:0; background-color:white; z-index:10; width:100%; border-bottom:1px solid #ccc; padding-bottom:0.5rem; }
@@ -20363,6 +20363,31 @@ document.addEventListener('click', function (e) {
     }, 0);
 }, true);
 })();
+
+(() => {
+  const LIFT = '1px';  // boxes with a letter (smaller = higher)
+  const LOWER = '.cussta[style*="margin-top:-3.5rem"], .cussta[style*="margin-top: -3.5rem"]';
+
+  let st = document.getElementById('lettersLift');
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'lettersLift';
+    document.head.appendChild(st);
+  }
+  st.textContent = `.cussta.lettersOnly { translate:0 ${LIFT} !important; }`;
+
+  const update = () => document.querySelectorAll(LOWER).forEach(low => {
+    const top = low.previousElementSibling;
+    if (!top || !top.classList.contains('cussta')) return;
+    top.classList.toggle('lettersOnly', /[\u1200-\u135A\u1369-\u137C]/.test(top.textContent));
+  });
+
+  window.__liftObserver?.disconnect();
+  window.__liftObserver = new MutationObserver(update);
+  window.__liftObserver.observe(document.body, { subtree: true, childList: true, characterData: true });
+  update();
+})();
+
 </script>
 </body>
 </html>
