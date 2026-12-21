@@ -126,9 +126,9 @@
         #container.multi-select-mode .baseletter { cursor:default; }
         #container .multi-selected { outline:2px solid #1abc9c !important; outline-offset:-2px; background:rgba(26,188,156,0.20) !important; }
         .cussta { cursor:pointer; font-size:2.5rem!important; display:inline-flex; }
-        /* Empty stack: fixed slot size, everything sits on the bottom of its slot */
-        .cussta[style*="margin-top:-3.5rem"], .cussta[style*="margin-top: -3.5rem"] { height:75px; align-items:flex-end; }
-        .cussta:has(+ .cussta[style*="margin-top:-3.5rem"]), .cussta:has(+ .cussta[style*="margin-top: -3.5rem"]) { height:62px; align-items:flex-end; translate:0 9px; }
+        /* Empty stack: upper box = top quarter (20px), lower box = bottom three quarters (60px) */
+        .cussta[style*="margin-top:-3.5rem"], .cussta[style*="margin-top: -3.5rem"] { height:60px; align-items:flex-end; margin-top:0!important; }
+        .cussta:has(+ .cussta[style*="margin-top:-3.5rem"]), .cussta:has(+ .cussta[style*="margin-top: -3.5rem"]) { display:inline-grid; grid-template-rows:70px; grid-auto-flow:column; justify-content:start; align-items:end; height:20px; }
         .added { margin-bottom:0.2rem; }
         .widestack .basics { line-height:1rem!important; }
         .file-form { position:sticky; top:0; background-color:white; z-index:10; width:100%; border-bottom:1px solid #ccc; padding-bottom:0.5rem; }
@@ -3681,7 +3681,10 @@ function containsArr(str, arr) { return arr.some(el => str.includes(el)); }
 function rebindCussta() {
     $('#container').off('click.cs').on('click.cs', '.cussta', function(e) {
         if (multiSelectMode) return;
-        selectedSpanId = $(this).attr('id');
+        let el = this;
+        const low = $(el).is('[style*="-3.5rem"]') ? el : $(el).next('[style*="-3.5rem"]')[0];
+        if (low) el = e.clientY < low.getBoundingClientRect().top ? low.previousElementSibling : low;
+        selectedSpanId = $(el).attr('id');
         removeGlow(); addGlow(selectedSpanId);
         e.stopImmediatePropagation();
     });
@@ -8265,7 +8268,7 @@ function pullFromLocal() {
 // Editor content with selection glow removed, so clicking a cell doesn't count as an edit.
 function _editorSnapshot() {
     const $clone = $('#container').clone();
-    $clone.find('.highlight, .row-selected, .multi-selected').removeClass('highlight row-selected multi-selected');
+    $clone.find('.highlight, .row-selected, .multi-selected').removeClass('highlight row-selected multi-selected');     $clone.find('.lettersOnly').removeClass('lettersOnly');
     return $clone.html();
 }
 
@@ -20365,7 +20368,7 @@ document.addEventListener('click', function (e) {
 })();
 
 (() => {
-  const LIFT = '1px';  // boxes with a letter (smaller = higher)
+  const LIFT = '8px';  // boxes with a letter (bigger = higher)
   const LOWER = '.cussta[style*="margin-top:-3.5rem"], .cussta[style*="margin-top: -3.5rem"]';
 
   let st = document.getElementById('lettersLift');
@@ -20374,7 +20377,7 @@ document.addEventListener('click', function (e) {
     st.id = 'lettersLift';
     document.head.appendChild(st);
   }
-  st.textContent = `.cussta.lettersOnly { translate:0 ${LIFT} !important; }`;
+  st.textContent = `.cussta.lettersOnly { grid-template-rows:calc(70px - ${LIFT}) !important; }`;
 
   const update = () => document.querySelectorAll(LOWER).forEach(low => {
     const top = low.previousElementSibling;
