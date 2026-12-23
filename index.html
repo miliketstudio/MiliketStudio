@@ -3685,6 +3685,8 @@ function rebindCussta() {
         const low = $(el).is('[style*="-3.5rem"]') ? el : $(el).next('[style*="-3.5rem"]')[0];
         if (low) el = e.clientY < low.getBoundingClientRect().top ? low.previousElementSibling : low;
         selectedSpanId = $(el).attr('id');
+        const sel = window.getSelection();
+        if (low && sel.isCollapsed && !el.contains(sel.anchorNode)) { sel.selectAllChildren(el); sel.collapseToEnd(); }
         removeGlow(); addGlow(selectedSpanId);
         e.stopImmediatePropagation();
     });
