@@ -2423,6 +2423,7 @@ body.admin-view [onclick="saveAndSync()"] { display: none !important; }
             <button class="action-trio-btn action-back" onclick="showStudioPage('page-folders')">← Back</button>
             <button class="action-trio-btn action-add" onclick="createPiece()">＋ New Piece</button>
             <button class="action-trio-btn action-analyze" onclick="paOpen()">📊 Analyze Patterns</button>
+            <button class="action-trio-btn action-analyze" style="background:#2a7a8a;" onclick="qrOpen()">✏️ Quick Rename</button>
             <button class="action-trio-btn action-present" onclick="goToPresent()">▶ Present</button>
         </div>
     </div>
@@ -16888,6 +16889,7 @@ function updateChronoDisplay() {
                 pieceSelect.onchange = function () {
                     const oldSelectedId = slot.selectedId;
                     slot.selectedId = pieceSelect.value;
+                    rememberPick(section, slot);
                     const mirrorChanged = presetPropagateMirror(section, slot, oldSelectedId);
                     if (slot.kifil) {
                         presetKifilPieceChanged(sectionIndex, slotIndex);
@@ -16921,6 +16923,7 @@ function updateChronoDisplay() {
                 clearBtn.textContent = 'Clear';
                 clearBtn.onclick = function () {
                     slot.selectedId = '';
+                    rememberPick(section, slot);
                     renderPresetCreator();
                 };
 
@@ -17110,6 +17113,7 @@ function updateChronoDisplay() {
 
         const oldPickedId = slot.selectedId;
         slot.selectedId = picked;
+        rememberPick(section, slot);
         presetPropagateMirror(section, slot, oldPickedId);
         if (slot.kifil) {
             presetKifilPieceChanged(sectionIndex, slotIndex);
@@ -17423,6 +17427,8 @@ function smartSimilarity(a, b) {
 
     function smartTokenizeWords(value) {
         return smartNormalize(value)
+            .replace(/[\u1360-\u1368]/g, ' ')
+            .replace(/(^| )x(?=[\u1200-\u137f])/g, '$1')
             .split(/\s+/)
             .filter(Boolean);
     }
@@ -17505,6 +17511,9 @@ function smartSimilarity(a, b) {
     }
 
 function smartAllowedFolders(section, slot) {
+    const scope = presetFolderScopeForSlot(section, slot);
+    if (scope) return scope;
+
     const sectionName = smartNormalize(section.title);
     const slotType = smartNormalize(slot.type);
     const slotName = smartNormalize(slot.id);
@@ -17567,135 +17576,85 @@ function smartSlotSearchText(slot) {
         .trim();
 }
 
+const MULU_TSIFAT = ['ሙሉ ጽፋት','ሙሉን ጽፋት','ሙሉ ጽ','ሙ ጽፍ','ሙሉ ጽፍ'];
+const SMART_NAMES = {
+    'Sirate Angergari::Isme Lealem Zema': ['እስመ ለዓለም ዜማ','ዜማ'],
+    'Sirate Angergari::Angergari Zema': ['አንገርጋሪ ዜማ','ዜማ'],
+    'Sirate Angergari::Zimame': ['ዝማሜ','ዝም'],
+    'Sirate Angergari::Nish ×3': ['ንሽ'],
+    'Sirate Angergari::Mil Zimame ×3': ['ምልጣን ዝማሜ','ምልጣን ዝም','ምል ዝማሜ','ምል ዝም'],
+    'Sirate Angergari::Tsifat': ['ጽፋት','ጽፋ'],
+    'Sirate Angergari::Amelales': ['አመላለስ','አመ'],
+    'Sirate Angergari::Nish Tsifat': ['ንሽ ጽፋት','ንሽ ጽፋ'],
+    'Sirate Angergari::Zigita': ['ዝግታ'],
+    'Sirate Angergari::Mulu Tsifat': MULU_TSIFAT,
+    'Sirate Angergari::Wereb': ['ወረብ'],
+    'Sirate Angergari::Qum': ['ቁም'],
+    'Sirate Isme Lealem::Mulu Qum': ['ሙሉ ቁም','ሙሉን ቁም','ቁም'],
+    'Sirate Isme Lealem::Mereged Mansha': ['መረግድ ማንሻ','መረ ማ'],
+    'Sirate Isme Lealem::Mereged': ['መረግድ','ሙሉ መረግድ','ሙሉን መረግድ','ሙሉ መረ','ሙሉን መረ'],
+    'Sirate Isme Lealem::Mansha Tsifat': ['ማንሻ ጽፋት','ማንሻ ጽፋ'],
+    'Sirate Isme Lealem::Amelales': ['አመላለስ','አመ'],
+    'Sirate Isme Lealem::Tsifat': MULU_TSIFAT,
+    'Sirate Isme Lealem::Wereb': ['ወረብ'],
+    'Sirate Isme Lealem::Leqeqa': ['ለቀቃ'],
+    'Mansha ×3': ['ማንሻ ጸና','ማንሻ ጽና','ማንሻ'],
+    'Ararai Miltan': ['ዓራራይ ምልጣን','ዓራራት ምልጣን','ዓራራይ']
+};
+
+// A longer name belongs only to the slot that lists it
+const SMART_COMPOUNDS = ['እስመ ለዓለም ዜማ','አንገርጋሪ ዜማ','ምልጣን ዜማ','ምልጣን ዝማሜ','ምልጣን ዝም','ምል ዝማሜ','ምል ዝም','ማንሻ ዝማሜ','ማንሻ ዝም','መረግድ ማንሻ','ማንሻ ጸና','ማንሻ ጽና','ምልጣን ጸና','ምልጣን ጽና','ማንሻ ጽፋት','ማንሻ ጽፋ','ምልጣን ጽፋት','ምልጣን ጽፋ','ንሽ ጽፋት','ንሽ ጽፋ','ሙሉ ጽፋት','ሙሉን ጽፋት','ሙሉ ጽ','ሙ ጽፍ','ሙሉ ጽፍ','ሰላም ዝግታ','ሰላም ዝግ','ሰላም ጽፋት','ሰላም ጽፋ','ዓራራት ምልጣን','ዓራራይ ምልጣን'];
+
+const PICKS_KEY = 'miliket_slot_picks_v1';
+function picksRead() {
+    try { return JSON.parse(localStorage.getItem(PICKS_KEY)) || {}; } catch (e) { return {}; }
+}
+function pickKey(section, slot) {
+    return currentUser + '::' + section.title + '::' + slot.id;
+}
+function rememberPick(section, slot) {
+    if (_adminView) return;
+    const all = picksRead();
+    all[pickKey(section, slot)] = slot.selectedId || '';
+    try { localStorage.setItem(PICKS_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function smartPickForSlot(section, slot, options) {
+    const saved = picksRead()[pickKey(section, slot)];
+    if (saved === '') return null;
+    return options.find(o => o.value === saved) || smartFindPieceForSlot(section, slot, options);
+}
+
 function smartFindPieceForSlot(section, slot, options) {
-    const allowedFolders = smartAllowedFolders(section, slot);
+    const folders = smartAllowedFolders(section, slot);
+    const candidates = options.filter(o => smartFolderMatches(o.folderName, folders));
 
-    if (!allowedFolders.length) {
-        return null;
+    const number = String(slot.id || '').match(/\d+/);
+    if (['melk', 'ziq', 'wereb'].includes(smartNormalize(slot.type)) && number && section.title === 'Sirate Negs') {
+        return candidates[Number(number[0]) - 1] || null;
     }
 
-    const candidatesInFolder = options.filter(option =>
-        smartFolderMatches(
-            option.folderName,
-            allowedFolders
-        )
-    );
-
-    const wholeWordAliases = WHOLE_WORD_ALIAS_SLOTS[section.title + '::' + slot.id];
-
-    if (wholeWordAliases) {
-        const wholeWordMatch = candidatesInFolder.find(option => {
-            const piece = getPieceById(option.value);
-            const namesToCheck = [option.label, piece ? piece.name : ''].filter(Boolean);
-
-            return wholeWordAliases.some(alias =>
-                namesToCheck.some(name => smartContainsWholeWordAlias(name, alias))
-            );
-        });
-
-        return wholeWordMatch || null;
-    }
-
-        // Numbered Melk / Ziq / Wereb slots follow the order of pieces in the folder:
-    // "Melk 1" = 1st piece in the Melk folder, "Melk 2" = 2nd, and so on.
-    const folderOrderType = smartNormalize(slot.type);
-    const folderOrderNumber = String(slot.id || '').match(/\d+/);
-
-    if (['melk', 'ziq', 'wereb'].includes(folderOrderType) && folderOrderNumber) {
-        const folderOrderPick = candidatesInFolder[Number(folderOrderNumber[0]) - 1];
-        return folderOrderPick || null;
-    }
-
-        // A slot that mirrors another slot (the third ዜማ) picks the same piece as its sibling.
     if (slot.sameAs) {
         const sibling = (section.slots || []).find(s => s.id === slot.sameAs);
-        if (sibling) return smartFindPieceForSlot(section, sibling, options);
+        if (sibling) return smartPickForSlot(section, sibling, options);
     }
 
-    // Slots with their own `aliases` (Mezmur) match by piece name. The closest whole-word
-    // match wins, so the ማንሻ card picks a piece named "ማንሻ" over "ማንሻ ጽፋት".
-    if (Array.isArray(slot.aliases) && slot.aliases.length) {
-        let bestOption = null;
-        let bestScore = 0;
+    const aliases = SMART_NAMES[section.title + '::' + slot.id] || SMART_NAMES[slot.id] || slot.aliases || [];
+    let best = null, bestScore = 0;
 
-        candidatesInFolder.forEach(option => {
-            const piece = getPieceById(option.value);
-            const namesToCheck = [option.label, piece ? piece.name : ''].filter(Boolean);
-
-            namesToCheck.forEach(name => {
-                const nameWords = smartTokenizeWords(name);
-                if (!nameWords.length) return;
-
-                slot.aliases.forEach(alias => {
-                    if (!smartContainsWholeWordAlias(name, alias)) return;
-                    const score = smartTokenizeWords(alias).length / nameWords.length;
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestOption = option;
-                    }
-                });
-            });
+    candidates.forEach(option => {
+        const name = option.label || '';
+        const words = smartTokenizeWords(name).length;
+        aliases.forEach(alias => {
+            if (!smartContainsWholeWordAlias(name, alias)) return;
+            const elsewhere = SMART_COMPOUNDS.some(c =>
+                !aliases.includes(c) &&
+                smartContainsWholeWordAlias(name, c) &&
+                smartContainsWholeWordAlias(c, alias));
+            const score = smartTokenizeWords(alias).length / words;
+            if (!elsewhere && score > bestScore) { bestScore = score; best = option; }
         });
-
-        return bestOption;
-    }
-
-    const candidates = candidatesInFolder
-        .map(option => {
-            const piece = getPieceById(option.value);
-
-            const labelScore = smartSimilarity(
-                smartSlotSearchText(slot),
-                option.label
-            );
-
-            const amharicScore = piece
-                ? smartSimilarity(
-                    smartSlotSearchText(slot),
-                    piece.name
-                )
-                : 0;
-
-            return {
-                option,
-                score: Math.max(labelScore, amharicScore, smartAliasScore(slot, option, piece))
-            };
-        })
-        .sort((a, b) => b.score - a.score);
-
-    if (!candidates.length) {
-        return null;
-    }
-
-    /*
-     * For generic numbered slots such as Melk 1, Melk 2,
-     * use the numbered candidate in that folder.
-     */
-    const numberMatch = String(slot.id || '').match(/\d+/);
-
-    if (
-        numberMatch &&
-        ['melk', 'ziq', 'wereb'].includes(
-            smartNormalize(slot.type)
-        )
-    ) {
-        const requestedIndex = Number(numberMatch[0]) - 1;
-
-        if (
-            requestedIndex >= 0 &&
-            requestedIndex < candidates.length
-        ) {
-            return candidates[requestedIndex].option;
-        }
-    }
-
-    /*
-     * Require a reasonable fuzzy match for named sections.
-     * If none exists, leave the slot empty for manual selection.
-     */
-    return candidates[0].score >= 0.55
-        ? candidates[0].option
-        : null;
+    });
+    return best;
 }
 
 function smartSelectPresetPieces(showStatus = true) {
@@ -17707,7 +17666,7 @@ function smartSelectPresetPieces(showStatus = true) {
         (section.slots || []).forEach(slot => {
             if (presetSlotHidden(section, slot)) return;
 
-            const match = smartFindPieceForSlot(
+            const match = smartPickForSlot(
                 section,
                 slot,
                 options
@@ -18202,6 +18161,161 @@ function generatePresetDeck() {
 
     renderSlideReorder(document.getElementById('slides-container'));
 }
+
+    // ===== Quick Rename =====
+    let qrArmed = null, qrSections = [], qrTitle = '';
+    const qrUndo = [];
+
+    function qrNameFor(section, slot) {
+        const key = section.title + '::' + slot.id;
+        if (key === 'Sirate Isme Lealem::Mulu Qum') return 'ቁም';
+        return (SMART_NAMES[key] || SMART_NAMES[slot.id] || slot.aliases || [])[0] || '';
+    }
+
+    async function qrOpen() {
+        if (_adminView) { alert('Admin view is read-only.'); return; }
+        if (!currentUser || !appData[currentUser]) { alert('Open a project first.'); return; }
+        const options = [
+            { value: 'Sirate Negs', label: 'ሥርዓተ ነግሥ' },
+            { value: 'Mezmur', label: 'መዝሙር' },
+            { value: 'Wazema', label: 'ዋዜማ' }
+        ];
+        const picked = await studioChoose({ title: 'Quick Rename', message: 'Which preset are you naming pieces for?', icon: '✎', options: options });
+        if (picked === null) return;
+        qrTitle = options.find(o => o.value === picked).label;
+        qrSections = getPresetConfig(picked).sections.filter(s => s.title !== 'Sirate Negs');
+        qrArmed = null;
+        qrRender();
+    }
+
+    function qrPanel() {
+        let p = document.getElementById('qr-panel');
+        if (p) return p;
+        p = document.createElement('div');
+        p.id = 'qr-panel';
+        p.style.cssText = 'position:fixed;top:90px;right:16px;width:310px;max-width:92vw;max-height:70vh;display:flex;flex-direction:column;z-index:90000;background:var(--card-bg);color:var(--text);border:2px solid var(--gold);border-radius:12px;box-shadow:0 10px 36px rgba(0,0,0,.35);font-family:"Abyssinica SIL",serif;';
+        p.innerHTML =
+            '<div id="qr-head" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;cursor:move;touch-action:none;user-select:none;border-bottom:1px solid var(--card-border);font-weight:bold;color:var(--gold);">' +
+            '<span id="qr-title"></span><button type="button" id="qr-close" style="border:none;background:none;color:inherit;font-size:22px;cursor:pointer;">×</button></div>' +
+            '<div id="qr-status" style="padding:6px 12px;font-size:.8rem;color:var(--text-muted);"></div>' +
+            '<div id="qr-list" style="overflow-y:auto;padding:0 10px 10px;"></div>' +
+            '<button type="button" id="qr-undo" style="margin:8px;padding:6px;border:1px solid var(--card-border);border-radius:7px;background:var(--page-bg);color:var(--text);cursor:pointer;">↩ Undo last rename</button>';
+        document.body.appendChild(p);
+
+        p.querySelector('#qr-close').onclick = () => { qrArmed = null; p.remove(); };
+        p.querySelector('#qr-undo').onclick = () => {
+            const last = qrUndo.pop();
+            const piece = last && findLivePieceById(last.id);
+            if (piece) qrSetName(piece, last.name);
+        };
+
+        const head = p.querySelector('#qr-head');
+        head.addEventListener('pointerdown', e => {
+            if (e.target.closest('button')) return;
+            const box = p.getBoundingClientRect();
+            const dx = e.clientX - box.left, dy = e.clientY - box.top;
+            head.setPointerCapture(e.pointerId);
+            head.onpointermove = ev => {
+                p.style.right = 'auto';
+                p.style.left = Math.max(0, Math.min(window.innerWidth - 60, ev.clientX - dx)) + 'px';
+                p.style.top = Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - dy)) + 'px';
+            };
+            head.onpointerup = head.onpointercancel = () => { head.onpointermove = null; };
+        });
+        return p;
+    }
+
+    function qrRender() {
+        const panel = document.getElementById('qr-panel') || qrPanel();
+        const list = panel.querySelector('#qr-list');
+        const scroll = list.scrollTop;
+        const folders = (appData[currentUser] && appData[currentUser].folders) || [];
+        list.innerHTML = '';
+        panel.querySelector('#qr-title').textContent = '✎ ' + qrTitle;
+        panel.querySelector('#qr-status').textContent = qrArmed
+            ? 'Now click the piece to name "' + qrArmed.name + '"'
+            : 'Click a name, then click a piece. ✓ = already exists.';
+
+        qrSections.forEach(section => {
+            const head = document.createElement('div');
+            head.textContent = section.label;
+            head.style.cssText = 'margin:8px 0 5px;font-weight:bold;color:var(--gold);';
+            const grid = document.createElement('div');
+            grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;';
+
+            const items = new Map();
+            (section.slots || []).forEach(slot => {
+                const name = qrNameFor(section, slot);
+                if (!name) return;
+                const scope = presetFolderScopeForSlot(section, slot) || [];
+                const id = section.title + '|' + name + '|' + scope.join();
+                if (!items.has(id)) items.set(id, { id: id, name: name, scope: scope, keys: [], project: currentUser });
+                items.get(id).keys.push(currentUser + '::' + section.title + '::' + slot.id);
+            });
+
+            items.forEach(item => {
+                const done = folders.some(f => smartFolderMatches(f.name, item.scope) && (f.pieces || []).some(p => p.name === item.name));
+                const on = qrArmed && qrArmed.id === item.id;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.style.cssText = 'padding:6px;border-radius:7px;cursor:pointer;font-family:inherit;color:var(--text);border:2px solid ' +
+                    (on ? 'var(--gold)' : 'var(--card-border)') + ';background:' +
+                    (on ? 'rgba(184,134,11,.25)' : done ? 'rgba(39,174,96,.18)' : 'var(--page-bg)') + ';';
+                btn.innerHTML = (done ? '✓ ' : '') + _escHtml(item.name) +
+                    '<br><small style="color:var(--text-muted)">' + _escHtml(item.scope[item.scope.length - 1] || '') + '</small>';
+                btn.onclick = () => { qrArmed = on ? null : item; qrRender(); };
+                grid.appendChild(btn);
+            });
+            list.append(head, grid);
+        });
+        list.scrollTop = scroll;
+    }
+
+    function qrSetName(piece, name) {
+        piece.name = name;
+        piece.lastModified = new Date().toISOString();
+        _ownStamps.add(piece.lastModified);
+        saveAndSync();
+        renderPieces();
+        qrRender();
+    }
+
+    async function qrRename(index) {
+        const armed = qrArmed;
+        const folder = appData[currentUser].folders[currentFolder];
+        const piece = folder && folder.pieces[index];
+        qrArmed = null;
+        if (!piece || armed.project !== currentUser) { qrRender(); return; }
+
+        if (!smartFolderMatches(folder.name, armed.scope)) {
+            const ok = await studioConfirm({ title: 'Different Folder', message: '"' + armed.name + '" is searched for in ' + armed.scope.join(' / ') + ', not in "' + folder.name + '". Rename anyway?', tone: 'warning', confirmLabel: 'Rename' });
+            if (!ok) { qrRender(); return; }
+        }
+
+        const twin = folder.pieces.some(p => p !== piece && p.name === armed.name);
+        qrUndo.push({ id: piece.id, name: piece.name });
+
+        // Forget older saved picks so the new name takes effect
+        const all = picksRead();
+        Object.keys(all).forEach(k => {
+            if (armed.keys.includes(k) || (k.startsWith(currentUser + '::') && all[k] === piece.id)) delete all[k];
+        });
+        try { localStorage.setItem(PICKS_KEY, JSON.stringify(all)); } catch (e) {}
+
+        qrSetName(piece, armed.name);
+        showToast(twin ? 'Renamed, but another piece here has the same name. Smart Selection takes the first one.' : 'Renamed to "' + armed.name + '".', twin ? 'warning' : 'success');
+    }
+
+    document.addEventListener('click', e => {
+        if (!qrArmed) return;
+        const card = e.target.closest('#pieces-grid .studio-card');
+        if (!card || e.target.closest('.card-menu-btn, .card-actions')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        qrRename(parseInt(card.dataset.index, 10));
+    }, true);
+
+    window.qrOpen = qrOpen;
 
     // Expose to global scope so inline onclick="" handlers and
     // goToSlides() (outside this IIFE) can reach these.
