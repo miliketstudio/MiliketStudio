@@ -16876,7 +16876,13 @@ function updateChronoDisplay() {
                 pieceSelect.className = 'preset-slot-piece';
                 pieceSelect.innerHTML = '<option value="">— Empty / Skip —</option>';
 
-                const scopedOptions = presetOptionsForSlot(section, slot, options);
+                const scopedOptions = presetOptionsForSlot(section, slot, options).slice();
+
+                // Never hide the piece the slot is holding, even if it lives in another folder
+                if (slot.selectedId && !scopedOptions.some(o => o.value === slot.selectedId)) {
+                    const held = options.find(o => o.value === slot.selectedId);
+                    if (held) scopedOptions.unshift(held);
+                }
 
                 scopedOptions.forEach(opt => {
                     const option = document.createElement('option');
@@ -17621,7 +17627,8 @@ function rememberPick(section, slot) {
 function smartPickForSlot(section, slot, options) {
     const saved = picksRead()[pickKey(section, slot)];
     if (saved === '') return null;
-    return options.find(o => o.value === saved) || smartFindPieceForSlot(section, slot, options);
+    return presetOptionsForSlot(section, slot, options).find(o => o.value === saved)
+        || smartFindPieceForSlot(section, slot, options);
 }
 
 function smartFindPieceForSlot(section, slot, options) {
