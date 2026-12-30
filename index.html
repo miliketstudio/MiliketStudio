@@ -9976,7 +9976,7 @@ function ssLinePlainText(html) {
     t.querySelectorAll('.baseletter').forEach(function (el) {
         const s = el.textContent || '';
         if (el.classList.contains('whitespace') || s.trim() === '0') raw += ' ';
-        else raw += s.replace(/[ ​‌‍﻿]/g, '');
+        else raw += s.replace(/[ ]/g, '');
     });
     return raw.replace(/\s+/g, ' ').trim();
 }
@@ -10002,7 +10002,7 @@ function ssIsBlankSpace(el) {
     const cells = el.querySelectorAll('.letter');
     for (let i = 0; i < cells.length; i++) {
         if (cells[i].children.length) return false;
-        if (cells[i].textContent.replace(/[\s -‍ ﻿]/g, '')) return false;
+        if (cells[i].textContent.replace(/[\s - ]/g, '')) return false;
     }
     return true;
 }
@@ -10023,7 +10023,7 @@ function ssTightenGaps(root) {
         const fontSize = parseFloat(cs.fontSize);
         if (!fontSize) return;
         const lineHeight = cs.lineHeight === 'normal' ? fontSize * 1.15 : parseFloat(cs.lineHeight);
-        const ch = [...bl.textContent].find(c => !/[\s ​ ]/.test(c)) || bl.textContent[0];
+        const ch = [...bl.textContent].find(c => !/[\s  ]/.test(c)) || bl.textContent[0];
         if (!ch) return;
         const ctx = ssGapCtx || (ssGapCtx = document.createElement('canvas').getContext('2d'));
         ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + fontSize + 'px ' + cs.fontFamily;
