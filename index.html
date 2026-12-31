@@ -3076,7 +3076,7 @@ body.admin-view [onclick="saveAndSync()"] { display: none !important; }
         </select>
 
         <label>Custom Rule</label>
-        <input id="preset-rule-custom-input" type="text" placeholder="e.g. 5 lines, or all (leave blank for the rule type's default)" />
+        <input id="preset-rule-custom-input" type="text" placeholder="e.g. 4, or 1, 2, 1 (repeats), or all. Blank = default" />
 
         <div class="preset-rule-editor-actions">
             <button class="preset-rule-editor-cancel" type="button" onclick="closePresetRuleEditor()">Cancel</button>
@@ -10002,11 +10002,10 @@ function ssIsBlankSpace(el) {
     const cells = el.querySelectorAll('.letter');
     for (let i = 0; i < cells.length; i++) {
         if (cells[i].children.length) return false;
-        if (cells[i].textContent.replace(/[\s - ]/g, '')) return false;
+        if (cells[i].textContent.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '')) return false;
     }
     return true;
 }
-
 // Removes blank word-space containers at the start and end of one line. A first container that carries milikets is kept.
 function ssTrimEdgeSpaces(html) {
     const t = document.createElement('div');
@@ -17861,16 +17860,16 @@ function smartSelectPresetPieces(showStatus = true) {
         return [segments];
     }
 
-    const numberMatch = custom.match(/(\d+)\s*lines?/);
-    if (numberMatch) {
-        const n = parseInt(numberMatch[1], 10);
-        if (n > 0) {
-            const chunks = [];
-            for (let i = 0; i < segments.length; i += n) {
-                chunks.push(segments.slice(i, i + n));
-            }
-            return chunks;
+    // "4 lines" = 4 per slide. "1, 2, 1" = 1 line, then 2, then 1, repeating until the piece ends.
+    const pattern = (custom.match(/\d+/g) || []).map(Number).filter(n => n > 0);
+    if (pattern.length) {
+        const chunks = [];
+        for (let i = 0, k = 0; i < segments.length; k++) {
+            const n = pattern[k % pattern.length];
+            chunks.push(segments.slice(i, i + n));
+            i += n;
         }
+        return chunks;
     }
 
     switch (ruleType) {
